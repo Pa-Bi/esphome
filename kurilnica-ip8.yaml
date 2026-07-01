@@ -1,0 +1,747 @@
+esphome:
+  name: "kurilnica-ip8"
+  friendly_name: Kurilnica ip8
+
+  on_boot:
+    priority: 600
+    then:
+      - script.execute: update_hp_state
+      - if:
+          condition:
+            switch.is_on: VS_VklopHP
+          then:
+            - switch.turn_on: HP_ON_OFF_virt
+
+esp32:
+  board: esp32dev
+  framework:
+    type: arduino
+
+# Enable logging
+logger:
+
+# Enable Home Assistant API
+api:
+  encryption:
+    key: "raHGqqu16KNsM7mA7QhB8fz5JB2rCjq/pc5SrZTQ+jM="
+
+ota:
+  - platform: esphome
+    password: "434e3340c2be6938c94b4ed84061cdb2"
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  manual_ip:
+    # Set this to the IP of the ESP
+    static_ip: 192.168.178.8
+    # Set this to the IP address of the router. Often ends with .1
+    gateway: 192.168.178.1
+    # The subnet of the network. 255.255.255.0 works for most home networks.
+    subnet: 255.255.255.0
+
+  # Enable fallback hotspot (captive portal) in case wifi connection fails
+  ap:
+    ssid: "Kurilnica-Ha03 Fallback Hotspot"
+    password: "mpfJjoQ1C2ti"
+
+captive_portal:
+
+time:
+  - platform: homeassistant
+    id: time1
+
+globals:
+  - id: tg_last_update
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+
+one_wire:
+  - platform: gpio
+    id: SeInHP
+    pin: GPIO13
+  - platform: gpio
+    id: SeInTG
+    pin: GPIO14
+  - platform: gpio
+    id: SeInTsCold
+    pin: GPIO26
+  - platform: gpio
+    id: SeInSV
+    pin: GPIO27
+  - platform: gpio
+    id: SeInZT
+    pin: GPIO32
+  - platform: gpio
+    id: SeInTsHot
+    pin: GPIO33
+
+switch:
+  - platform: gpio
+    pin: GPIO15
+    id: HP_A1
+    name: "Toplotna releA1"
+    inverted: yes
+
+  - platform: gpio
+    pin: GPIO16
+    id: HP_A2
+    name: "Toplotna releA2"
+    inverted: yes
+
+  - platform: gpio
+    pin: GPIO17
+    id: HP_A3
+    name: "Toplotna releA3"
+    inverted: yes
+
+  - platform: gpio
+    pin: GPIO18
+    id: OCrp1_gipo
+    name: "Crpalka 1"
+
+  - platform: gpio
+    pin: GPIO19
+    id: MV_HP_gipo
+    name: "Mešalni HP"
+
+  - platform: gpio
+    pin: GPIO23
+    id: MV_TG_gipo
+    name: "Mešalni TG"
+
+  - platform: gpio
+    pin: GPIO25
+    id: MV_SV_gipo
+    name: "Mešalni SV"
+
+  - platform: gpio
+    pin: GPIO12
+    id: MV_RG_gipo
+    name: "Mešalni RG"
+
+  - platform: template
+    id: VS_VklopHP
+    name: "VS Vklop HP"
+    optimistic: True
+    restore_mode: RESTORE_DEFAULT_OFF
+    turn_on_action:
+      - switch.turn_on: HP_ON_OFF_virt # Vklopi HP_ON_OFF_virt
+    turn_off_action:
+      - switch.turn_off: HP_ON_OFF_virt # Izklopi HP_ON_OFF_virt, ko izklopiš VklopHP
+
+  - platform: template
+    id: VS_VklopGretSanitar
+    name: "VS Gretje Sani."
+    optimistic: True
+    restore_mode: RESTORE_DEFAULT_OFF
+    turn_on_action:
+      - switch.turn_on: VS_VklopHP # Vklopi HP_ON_OFF_virt
+
+  - platform: template
+    id: HP_ON_OFF_virt
+    name: "HP ON/OFF virt"
+    optimistic: true
+
+sensor:
+  - platform: dallas_temp
+    address: 0
+    name: Temp HP
+    icon: mdi:heat-pump-outline
+    resolution: 10
+    update_interval: never
+    one_wire_id: SeInHP
+    id: TempHP
+    accuracy_decimals: 2
+    filters:
+      - sliding_window_moving_average:
+          window_size: 5
+          send_every: 1
+
+  - platform: dallas_temp
+    address: 0
+    name: Temp TG
+    icon: mdi:campfire
+    resolution: 10
+    update_interval: never
+    one_wire_id: SeInTG
+    id: TempTG
+    filters:
+      - sliding_window_moving_average:
+          window_size: 5
+          send_every: 1
+    on_value:
+      then:
+        - lambda: |-
+            id(tg_last_update) = millis();
+
+
+  - platform: dallas_temp
+    address: 0
+    name: Temp TsCold
+    icon: mdi:water-pump
+    resolution: 10
+    update_interval: never
+    one_wire_id: SeInTsCold
+    id: TempTsCold
+    filters:
+
+  - platform: dallas_temp
+    address: 0
+    name: Temp SV
+    icon: mdi:bathtub-outline
+    resolution: 10
+    update_interval: never
+    one_wire_id: SeInSV
+    id: TempSV
+    filters:
+
+  - platform: dallas_temp
+    address: 0
+    name: Temp ZT
+    icon: mdi:sun-thermometer-outline
+    resolution: 10
+    update_interval: never
+    one_wire_id: SeInZT
+    id: TempZT
+    filters:
+
+  - platform: dallas_temp
+    address: 0
+    name: Temp TsHot
+    icon: mdi:pipe
+    resolution: 10
+    update_interval: never
+    one_wire_id: SeInTsHot
+    id: TempTsHot
+    filters:
+
+  - platform: template
+    name: "NastavitevTempHp"
+    id: NastavitevTempHp
+    accuracy_decimals: 2
+    update_interval: 5s
+    lambda: |-
+      if (id(VS_VklopGretSanitar).state) { //  && id(TempSV).state < id(NastavitevTempHp).state - 2
+          return id(TempSanitarnaVoda).state;
+        } else {
+          return id(TempGretje).state;
+        }
+
+  - platform: template
+    name: "HP stopnja delovanja"
+    id: HP_power_stage
+    unit_of_measurement: "Stopnja"
+    accuracy_decimals: 0
+    update_interval: never
+
+  - platform: template
+    name: "HP PID P"
+    id: HP_PID_P
+    accuracy_decimals: 5
+    update_interval: never
+
+  - platform: template
+    name: "HP PID I"
+    id: HP_PID_I
+    accuracy_decimals: 5
+    update_interval: never
+
+  - platform: template
+    name: "HP PID D"
+    id: HP_PID_D
+    accuracy_decimals: 5
+    update_interval: never
+
+  - platform: template
+    name: "HP PID"
+    id: HP_PID_Sum
+    accuracy_decimals: 5
+    update_interval: never
+
+binary_sensor:
+  - platform: gpio
+    name: "Vklop Stik"
+    id: HP_ON_OFF_fiz
+    pin:
+      number: GPIO02
+      inverted: yes
+      mode:
+        input: true
+        pullup: true
+
+  - platform: gpio
+    name: "Črpalka B2"
+    id: HP_B2
+    pin:
+      number: GPIO04
+      inverted: yes
+      mode:
+        input: true
+        pullup: true
+    on_state:
+      then:
+        - script.execute: update_hp_state
+
+  - platform: gpio
+    name: "Črpalka B3"
+    id: HP_B3
+    pin:
+      number: GPIO05
+      inverted: yes
+      mode:
+        input: true
+        pullup: true
+    on_state:
+      then:
+        - script.execute: update_hp_state
+
+  - platform: gpio
+    name: "Tipka Sel"
+    id: TSel
+    pin:
+      number: GPIO00
+      inverted: yes
+      mode:
+        input: true
+        pullup: true
+
+  - platform: gpio
+    name: "Tipka Dec"
+    id: TDec
+    pin:
+      number: GPIO34
+      inverted: yes
+
+  - platform: gpio
+    name: "Tipka Inc"
+    id: TInc
+    pin:
+      number: GPIO35
+      inverted: yes
+
+  - platform: gpio
+    name: "Tipka Before"
+    id: TBefore
+    pin:
+      number: GPIO36
+      inverted: yes
+
+  - platform: gpio
+    name: "Tipka Next"
+    id: TNext
+    pin:
+      number: GPIO39
+      inverted: yes
+
+  - platform: template
+    name: "TG senzor OK"
+    id: TG_Senzor_OK
+    device_class: connectivity
+    lambda: |-
+      // Če TG ni merjen v zadnjih 30 s → NEVELJAVEN
+      if ((millis() - id(tg_last_update)) > 30000) {
+        return false;
+      }
+      // Če TG je NaN ali nenormalna vrednost → NEVELJAVEN
+      if (isnan(id(TempTG).state)) {
+        return false;
+      }
+      return true;
+
+
+number:
+  - platform: template
+    icon: mdi:thermometer-chevron-up
+    name: "Temp Gretje"
+    id: TempGretje
+    mode: BOX
+    initial_value: 45
+    restore_value: True
+    min_value: 20
+    max_value: 55
+    step: 0.1
+    optimistic: True
+
+  - platform: template
+    icon: mdi:thermometer-chevron-down
+    name: "Tem Sanitarna Voda"
+    id: TempSanitarnaVoda
+    mode: BOX
+    initial_value: 53
+    restore_value: True
+    min_value: 50
+    max_value: 55
+    step: 0.5
+    optimistic: True
+
+  - platform: template
+    icon: mdi:snowflake-thermometer
+    name: "TempFreez"
+    id: TempFreez
+    mode: BOX
+    initial_value: -5
+    restore_value: True
+    min_value: -30
+    max_value: 5
+    step: 1
+    optimistic: True
+
+  - platform: template
+    icon: mdi:thermometer-chevron-up
+    name: "TVkPTG"
+    id: TVkPTG
+    mode: BOX
+    initial_value: 60
+    restore_value: True
+    min_value: 50
+    max_value: 70
+    step: 1
+    optimistic: True
+
+  - platform: template
+    icon: mdi:thermometer-chevron-down
+    name: "TIzPTG"
+    id: TIzPTG
+    mode: BOX
+    initial_value: 45
+    restore_value: True
+    min_value: 40
+    max_value: 60
+    step: 1
+    optimistic: True
+
+  - platform: template
+    icon: mdi:thermometer-chevron-down
+    name: "SafePTG"
+    id: SafePTG
+    mode: BOX
+    initial_value: 80
+    restore_value: True
+    min_value: 70
+    max_value: 90
+    step: 1
+    optimistic: True
+
+  - platform: template
+    icon: mdi:thermometer-chevron-down
+    name: "VklopRadiator"
+    id: VklopRadiator
+    mode: BOX
+    initial_value: 20
+    restore_value: True
+    min_value: 10
+    max_value: 30
+    step: 1
+    optimistic: True
+
+  - platform: template
+    icon: mdi:thermometer-chevron-down
+    name: "Sim Tem HP"
+    id: SimuliranaTemperaturaHP
+    mode: BOX
+    initial_value: 40
+    restore_value: True
+    min_value: -25
+    max_value: 60
+    step: 0.1
+    optimistic: True
+
+  - platform: template
+    name: "PID spr. P "
+    id: kp_value
+    mode: BOX
+    min_value: 0.1
+    max_value: 20.0
+    step: 0.1
+    optimistic: true
+    initial_value: 10.0
+    restore_value: true
+
+  - platform: template
+    name: "PID spr. I "
+    id: ki_value
+    mode: BOX
+    min_value: 0.01
+    max_value: 2
+    step: 0.01
+    optimistic: true
+    initial_value: 0.01
+    restore_value: true
+
+  - platform: template
+    name: "PID spr. D "
+    id: kd_value
+    mode: BOX
+    min_value: 0.0
+    max_value: 2.0
+    step: 0.01
+    optimistic: true
+    initial_value: 1.0
+    restore_value: true
+
+text_sensor:
+  - platform: template
+    name: "Delovanje HP"
+    id: Delov_hp_txt
+
+script:
+  - id: update_hp_state
+    mode: queued
+    then:
+      - lambda: |-
+          bool HP_B3_state = id(HP_B3).state == HIGH;
+          bool HP_B2_state = id(HP_B2).state == HIGH;
+          if (HP_B3_state && HP_B2_state) {
+            id(Delov_hp_txt).publish_state("Normalno");
+          } else if (HP_B3_state && !HP_B2_state) {
+            id(Delov_hp_txt).publish_state("Omejeno");
+          } else if (!HP_B3_state && HP_B2_state) {
+            id(Delov_hp_txt).publish_state("Taljenje");
+          } else {
+            id(Delov_hp_txt).publish_state("PowerOFF");
+          }
+
+interval:
+  - interval: 3s
+    startup_delay: 15s
+    then:
+      - lambda: |-
+          static int current_sensor = 0;
+
+          if (current_sensor % 2 == 0) {
+            id(TempHP).update();  // Posodobi TempHP vsako drugo posodobitev
+          } else if (current_sensor == 1) {
+            id(TempTG).update();
+          } else if (current_sensor == 3) {
+            id(TempTsCold).update();
+          } else if (current_sensor == 5) {
+            id(TempSV).update();
+          } else if (current_sensor == 7) {
+            id(TempZT).update();
+          } else if (current_sensor == 9) {
+            id(TempTsHot).update();
+          }
+          current_sensor = (current_sensor + 1) % 10;
+
+  - interval: 5s
+    startup_delay: 15s
+    then:
+      - lambda: |-
+          // Krmiljenje Obtočne Črpalke 1 obratno krmiljenje brez elekrike je v pogonu
+          if (((id(HP_ON_OFF_fiz).state == HIGH || id(HP_ON_OFF_virt).state == HIGH) && id(Delov_hp_txt).state != "PowerOFF") || (id(Delov_hp_txt).state == "Taljenje") || (id(TempHP).state < id(TempFreez).state) || (id(MV_TG_gipo).state == HIGH))
+            {
+              id(OCrp1_gipo).turn_on();
+            }
+            else
+            {
+              id(OCrp1_gipo).turn_off();
+            }    
+          // Krmiljenje Mešalnega Ventila HP Heat Pump rele 5 HIGH rele izklopljen ventil odprt
+          if (((id(HP_ON_OFF_fiz).state == HIGH || id(HP_ON_OFF_virt).state == HIGH) && id(Delov_hp_txt).state != "PowerOFF") || (id(Delov_hp_txt).state == "Taljenje") || (id(TempHP).state < id(TempFreez).state))
+            {
+              id(MV_HP_gipo).turn_on();
+            }
+            else
+            {
+              id(MV_HP_gipo).turn_off();
+            }    
+          // Krmiljenje Mešalnega Ventila TG Trda Goriva rele 6 HIGH rele izklopljen ventil odprt
+          if (id(TempTG).state > id(TVkPTG).state)
+            {
+              id(MV_TG_gipo).turn_on();
+            }
+            else if (id(TempTG).state < id(TIzPTG).state)
+            {
+              id(MV_TG_gipo).turn_off();
+            }    
+          // Krmiljenje Mešalnega Ventila SV Sanitarne Vode rele 7 HIGH rele izklopljen ventil odprt
+          if (id(TempTsHot).state > id(TempSV).state + 2 || id(TempTG).state > id(SafePTG).state)
+            {
+              id(MV_SV_gipo).turn_on();
+            }
+            else if (id(TempTsHot).state < id(TempSV).state + 1)
+            {
+              id(MV_SV_gipo).turn_off();
+            }
+          //  Krmiljenje Mešalnega Ventila RG Radiatorsko Gretje rele 8 HIGH rele izklopljen ventil odprt
+          if (id(TempTG).state > id(SafePTG).state) // || id(TempZT).state < id(VklopRadiator).state + 1)
+            {
+              id(MV_RG_gipo).turn_on();
+            }
+            else if(id(TempZT).state > id(VklopRadiator).state - 1)
+            {
+              id(MV_RG_gipo).turn_off();
+            }
+          // wačdog
+          bool ok = (millis() - id(tg_last_update)) < 180000;
+          id(TG_Senzor_OK).publish_state(ok);
+
+
+  - interval: 5s
+    startup_delay: 15s
+    then:
+      - lambda: |-
+          static float I_integral = 0;
+          static float previous_odklon = 0;
+          static float previous_pid_value = 0;  // Prejšnji PID izhod
+          int power_stage;
+
+          // Preveri, ali je toplotna črpalka vklopljena (VklopHP)
+          if ((id(HP_ON_OFF_fiz).state == HIGH || id(HP_ON_OFF_virt).state == HIGH) && id(Delov_hp_txt).state != "PowerOFF" && id(MV_TG_gipo).state == LOW) {
+
+            float Trenutna_temp_HP = id(TempHP).state;
+            // Preveri, da Trenutna_temp_HP ni NaN
+            if (isnan(Trenutna_temp_HP)) {
+              ESP_LOGE("PID", "TempHP je NaN, preskočam izračune.");
+              power_stage = 0;
+              return;  // Izpusti ostalo kodo
+            }
+            float setpoint = id(NastavitevTempHp).state;  // Preberi setpoint iz number entitete
+            // Preveri, da setpoint ni NaN
+            if (isnan(setpoint)) {
+              ESP_LOGE("PID", "Setpoint je NaN, preskočam izračune.");
+              return;  // Izpusti ostalo kodo
+            }
+            float odklon = setpoint - Trenutna_temp_HP;
+            // Preberi vrednosti P, I, D komponent iz number entitet
+            float kp = id(kp_value).state;
+            float ki = id(ki_value).state;
+            float kd = id(kd_value).state;
+
+            // P komponenta
+            float P_proportional = odklon * kp;
+
+            // I komponenta
+            I_integral += odklon * ki;
+            if (I_integral > 100) I_integral = 100;  // Omejitev I_integrala
+            if (I_integral < -10) I_integral = -10;
+
+            // D komponenta
+            float D_derivative = (odklon - previous_odklon) * kd;
+            previous_odklon = odklon;
+
+            // Končni izračun PID
+            float pid_value = P_proportional + I_integral + D_derivative;
+            // Omeji vrednosti PID (med 0 in 100)
+            if (pid_value > 100) pid_value = 100;
+            if (pid_value < 0) pid_value = 0;
+            // Pretvorba PID vrednosti v 8 stopenj moči
+
+            // Posodobi PID vrednost samo, če se spremeni za več kot 1
+            if (fabs(pid_value - previous_pid_value) > 0.5) {
+              previous_pid_value = pid_value;  // Posodobi prejšnji PID izhod
+            } else {
+              pid_value = previous_pid_value;  // Ohrani prejšnji PID izhod
+            }
+
+
+            int power_stage = 0;
+            if (pid_value >= 90) {
+              power_stage = 7;  // 100%
+            } else if (pid_value >= 70) {
+              power_stage = 6;  // 90%
+            } else if (pid_value >= 60) {
+              power_stage = 5;  // 70%
+            } else if (pid_value >= 50) {
+              power_stage = 4;  // 60%
+            } else if (pid_value >= 40) {
+              power_stage = 3;  // 50%
+            } else if (pid_value >= 30) {
+              power_stage = 2;  // 40%
+            } else if (pid_value >= 10) {
+              power_stage = 1;  // 30%
+            } else {
+              power_stage = 0;  // 0% (izklop)
+            }
+
+
+            id(HP_power_stage).publish_state(power_stage);  // Ročno posodobi senzor
+            id(HP_PID_P).publish_state(P_proportional);  // Ročno posodobi senzor
+            id(HP_PID_I).publish_state(I_integral);  // Ročno posodobi senzor
+            id(HP_PID_D).publish_state(D_derivative);  // Ročno posodobi senzor
+            id(HP_PID_Sum).publish_state(pid_value);  // Ročno posodobi senzor
+
+            // Nastavitev relejev glede na stopnjo moči
+            bool A1 = power_stage & 0x4;  // 3. bit
+            bool A2 = power_stage & 0x2;  // 2. bit
+            bool A3 = power_stage & 0x1;  // 1. bit
+              if (A1) {
+                id(HP_A1).turn_on();
+              } else {
+                id(HP_A1).turn_off();
+              }      
+              if (A2) {
+                id(HP_A2).turn_on();
+              } else {
+                id(HP_A2).turn_off();
+              }      
+              if (A3) {
+                id(HP_A3).turn_on();
+              } else {
+                id(HP_A3).turn_off();
+              }
+                    
+            ESP_LOGD("PID", "Setpoint: %f, Current Value: %f, odklon: %f, P: %f, I: %f, D: %f, PID Value: %f, Power Stage: %d",
+                      setpoint, Trenutna_temp_HP, odklon, P_proportional, I_integral, D_derivative, pid_value, power_stage);
+
+          } else {
+              id(HP_A1).turn_off();
+              id(HP_A2).turn_off();
+              id(HP_A3).turn_off();
+              I_integral = 0;  // Ponastavi integral, ko je izklopljena
+              power_stage = 0;  // Ponastavi poverstage na 0
+              ESP_LOGI("PID", "Toplotna črpalka je izklopljena, resetiram integral.");
+          }
+
+  - interval: 10s
+    then:
+      - display.page.show_next: my_display
+      - component.update: my_display
+
+button:
+  - platform: restart
+    name: "restart"
+
+i2c:
+  sda: GPIO21
+  scl: GPIO22
+  scan: True
+  id: bus_a
+
+font:
+  - file: "NotoSansDisplay-Regular.ttf"
+    id: My_font
+    size: 9
+  - file: "NotoSansDisplay-Regular.ttf"
+    id: My_font_1
+    size: 15
+  - file: "NotoSansDisplay-Regular.ttf"
+    id: My_font_2
+    size: 20
+
+display:
+  - platform: ssd1306_i2c
+    model: "SH1106 128x64"
+    id: my_display
+    update_interval: 5s
+    pages:
+      - id: page1
+        lambda: |-
+          // Print the string "Hello World!" at [0,10]
+          it.printf(1, 0, id(My_font), "HP:   %.1f°C", id(TempHP).state);
+          it.printf(1, 10, id(My_font), "TG:   %.1f°C", id(TempTG).state);
+          it.printf(1, 20, id(My_font), "TX:   %.1f°C", id(TempTsCold).state);
+          it.printf(1, 30, id(My_font), "SV:   %.1f°C", id(TempSV).state);
+          it.printf(1, 40, id(My_font), "ZT:   %.1f°C", id(TempZT).state);
+          it.printf(1, 50, id(My_font), "TS:   %.1f°C", id(TempTsHot).state);
+          it.printf(64, 0, id(My_font), "set:   %.1f°C", id(NastavitevTempHp).state);
+          it.printf(64, 20, id(My_font), "fre:   %.1f°C", id(TempFreez).state);
+          it.printf(64, 30, id(My_font), "vkp:   %.1f°C", id(TVkPTG).state);
+          it.printf(64, 40, id(My_font), "izp:   %.1f°C", id(TIzPTG).state);
+      - id: page2
+        lambda: |-
+          // Print time in HH:MM format
+          it.strftime(0, 60, id(My_font_1), TextAlign::BASELINE_LEFT, "%H:%M", id(time1).now());
