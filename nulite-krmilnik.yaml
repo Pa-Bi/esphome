@@ -132,9 +132,6 @@ number:
     optimistic: true
     unit_of_measurement: "°C"
 
-    on_value:
-      then:
-        - script.execute: kontrola_rad
 
 
   - platform: template
@@ -148,12 +145,7 @@ number:
     optimistic: true
     unit_of_measurement: "°C"
 
-    on_value:
-      then:
-        - script.execute: kontrola_rad
-
-
-  # ----------------------------------------------------------
+      # ----------------------------------------------------------
   # R4 - preklopni ventil HP / TG
   #
   # ON  : tTG > nastavljena temperatura
@@ -250,31 +242,7 @@ script:
   #     brez spremembe
   # ==========================================================
 
-  - id: kontrola_rad
-    mode: restart
-    then:
-      - lambda: |-
-
-          if (isnan(id(thp).state)) {
-            return;
-          }
-
-          float hp = id(thp).state;
-          float meja = id(rad_temperatura).state;
-          float hyst = id(rad_histereza).state;
-
-          if (hp < meja) {
-            id(ventil_rad).turn_on();
-          }
-          else if (hp > (meja + hyst)) {
-            id(ventil_rad).turn_off();
-          }
-
-          // VMESNO OBMOČJE:
-          // meja <= hp <= meja + hyst
-          // stanje ostane nespremenjeno
-
-
+ 
   # ==========================================================
   # R4 - PREKLOPNI VENTIL HP / TG
   #
@@ -334,7 +302,7 @@ sensor:
     on_value:
       then:
         - script.execute: kontrola_sv
-        - script.execute: kontrola_rad
+
 
 
   - platform: dallas_temp
