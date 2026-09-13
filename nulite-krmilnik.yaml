@@ -23,3 +23,546 @@ wifi:
     password: "w1Ux5nsBtRKx"
 
 captive_portal:
+
+# ============================================================
+# I2C - OLED SH1106
+# GPIO21 = SDA
+# GPIO22 = SCL
+# ============================================================
+
+i2c:
+  sda: GPIO21
+  scl: GPIO22
+  scan: true
+
+
+# ============================================================
+# FONT ZA OLED
+# ============================================================
+
+font:
+  - file: "gfonts://Roboto"
+    id: font_10
+    size: 10
+
+  - file: "gfonts://Roboto"
+    id: font_13
+    size: 13
+
+
+# ============================================================
+# 1-WIRE
+# Vsak DS18B20 je na svojem GPIO
+# Zunanji pull-up 4.7k DATA -> 3.3V
+# ============================================================
+
+one_wire:
+  - platform: gpio
+    pin: GPIO13
+    id: ow_thp
+
+  - platform: gpio
+    pin: GPIO14
+    id: ow_ttg
+
+  - platform: gpio
+    pin: GPIO26
+    id: ow_tsv
+
+  - platform: gpio
+    pin: GPIO27
+    id: ow_thv
+
+  - platform: gpio
+    pin: GPIO32
+    id: ow_ttv
+
+  - platform: gpio
+    pin: GPIO33
+    id: ow_ttr
+
+
+# ============================================================
+# SENZORJI
+# ============================================================
+
+sensor:
+
+  # ----------------------------------------------------------
+  # TEMPERATURE
+  # ----------------------------------------------------------
+
+  - platform: dallas_temp
+    one_wire_id: ow_thp
+    name: "tHP"
+    id: thp
+    resolution: 10
+    update_interval: 5s
+    accuracy_decimals: 1
+
+  - platform: dallas_temp
+    one_wire_id: ow_ttg
+    name: "tTG"
+    id: ttg
+    resolution: 10
+    update_interval: 5s
+    accuracy_decimals: 1
+
+  - platform: dallas_temp
+    one_wire_id: ow_tsv
+    name: "tSV"
+    id: tsv
+    resolution: 10
+    update_interval: 5s
+    accuracy_decimals: 1
+
+  - platform: dallas_temp
+    one_wire_id: ow_thv
+    name: "tHV"
+    id: thv
+    resolution: 10
+    update_interval: 5s
+    accuracy_decimals: 1
+
+  - platform: dallas_temp
+    one_wire_id: ow_ttv
+    name: "tTV"
+    id: ttv
+    resolution: 10
+    update_interval: 5s
+    accuracy_decimals: 1
+
+  - platform: dallas_temp
+    one_wire_id: ow_ttr
+    name: "tTR"
+    id: ttr
+    resolution: 10
+    update_interval: 5s
+    accuracy_decimals: 1
+
+
+  # ----------------------------------------------------------
+  # FLOW YF-B10
+  #
+  # 476 pulzov / liter
+  # pulse_meter meri pulze/min
+  #
+  # L/min = pulse/min / 476
+  #
+  # Faktor:
+  # 1 / 476 = 0.00210084
+  #
+  # ZUNANJI PULL-UP 4.7k NA 3.3V
+  # ----------------------------------------------------------
+
+  - platform: pulse_meter
+    name: "FL1"
+    id: fl1
+    pin:
+      number: GPIO15
+      mode:
+        input: true
+    unit_of_measurement: "L/min"
+    accuracy_decimals: 2
+    internal_filter: 100us
+    timeout: 5s
+    filters:
+      - multiply: 0.00210084
+    total:
+      name: "FL1 Skupaj"
+      unit_of_measurement: "L"
+      accuracy_decimals: 1
+      filters:
+        - multiply: 0.00210084
+
+  - platform: pulse_meter
+    name: "FL2"
+    id: fl2
+    pin:
+      number: GPIO16
+      mode:
+        input: true
+    unit_of_measurement: "L/min"
+    accuracy_decimals: 2
+    internal_filter: 100us
+    timeout: 5s
+    filters:
+      - multiply: 0.00210084
+    total:
+      name: "FL2 Skupaj"
+      unit_of_measurement: "L"
+      accuracy_decimals: 1
+      filters:
+        - multiply: 0.00210084
+
+  - platform: pulse_meter
+    name: "FL3"
+    id: fl3
+    pin:
+      number: GPIO17
+      mode:
+        input: true
+    unit_of_measurement: "L/min"
+    accuracy_decimals: 2
+    internal_filter: 100us
+    timeout: 5s
+    filters:
+      - multiply: 0.00210084
+    total:
+      name: "FL3 Skupaj"
+      unit_of_measurement: "L"
+      accuracy_decimals: 1
+      filters:
+        - multiply: 0.00210084
+
+  - platform: pulse_meter
+    name: "FL4"
+    id: fl4
+    pin:
+      number: GPIO18
+      mode:
+        input: true
+    unit_of_measurement: "L/min"
+    accuracy_decimals: 2
+    internal_filter: 100us
+    timeout: 5s
+    filters:
+      - multiply: 0.00210084
+    total:
+      name: "FL4 Skupaj"
+      unit_of_measurement: "L"
+      accuracy_decimals: 1
+      filters:
+        - multiply: 0.00210084
+
+  - platform: pulse_meter
+    name: "FL5"
+    id: fl5
+    pin:
+      number: GPIO4
+      mode:
+        input: true
+    unit_of_measurement: "L/min"
+    accuracy_decimals: 2
+    internal_filter: 100us
+    timeout: 5s
+    filters:
+      - multiply: 0.00210084
+    total:
+      name: "FL5 Skupaj"
+      unit_of_measurement: "L"
+      accuracy_decimals: 1
+      filters:
+        - multiply: 0.00210084
+
+  - platform: pulse_meter
+    name: "FL6"
+    id: fl6
+    pin:
+      number: GPIO5
+      mode:
+        input: true
+    unit_of_measurement: "L/min"
+    accuracy_decimals: 2
+    internal_filter: 100us
+    timeout: 5s
+    filters:
+      - multiply: 0.00210084
+    total:
+      name: "FL6 Skupaj"
+      unit_of_measurement: "L"
+      accuracy_decimals: 1
+      filters:
+        - multiply: 0.00210084
+
+
+  # ----------------------------------------------------------
+  # WIFI SIGNAL
+  # ----------------------------------------------------------
+
+  - platform: wifi_signal
+    name: "WiFi Signal"
+    id: wifi_signal_db
+    update_interval: 30s
+
+
+# ============================================================
+# WIFI INFO
+# ============================================================
+
+text_sensor:
+
+  - platform: wifi_info
+    ip_address:
+      name: "ESP IP"
+      id: esp_ip
+
+
+# ============================================================
+# TIPKE / VHODI
+# ============================================================
+
+binary_sensor:
+
+  # ----------------------------------------------------------
+  # SEL GPIO0
+  # notranji pull-up
+  # ----------------------------------------------------------
+
+  - platform: gpio
+    name: "SEL"
+    id: tipka_sel
+    pin:
+      number: GPIO0
+      inverted: true
+      mode:
+        input: true
+        pullup: true
+    filters:
+      - delayed_on: 20ms
+      - delayed_off: 20ms
+
+
+  # ----------------------------------------------------------
+  # INC GPIO35
+  # GPIO35 NIMA notranjega pull-up
+  # zunanji 4.7k -> 3.3V
+  # ----------------------------------------------------------
+
+  - platform: gpio
+    name: "INC"
+    id: tipka_inc
+    pin:
+      number: GPIO35
+      inverted: true
+      mode:
+        input: true
+    filters:
+      - delayed_on: 20ms
+      - delayed_off: 20ms
+
+
+  # ----------------------------------------------------------
+  # DEC GPIO34
+  # zunanji 4.7k -> 3.3V
+  # ----------------------------------------------------------
+
+  - platform: gpio
+    name: "DEC"
+    id: tipka_dec
+    pin:
+      number: GPIO34
+      inverted: true
+      mode:
+        input: true
+    filters:
+      - delayed_on: 20ms
+      - delayed_off: 20ms
+
+
+  # ----------------------------------------------------------
+  # NEXT GPIO39
+  # zunanji 4.7k -> 3.3V
+  # ----------------------------------------------------------
+
+  - platform: gpio
+    name: "NEXT"
+    id: tipka_next
+    pin:
+      number: GPIO39
+      inverted: true
+      mode:
+        input: true
+    filters:
+      - delayed_on: 20ms
+      - delayed_off: 20ms
+
+
+  # ----------------------------------------------------------
+  # BEF GPIO36
+  # zunanji 4.7k -> 3.3V
+  # ----------------------------------------------------------
+
+  - platform: gpio
+    name: "BEF"
+    id: tipka_bef
+    pin:
+      number: GPIO36
+      inverted: true
+      mode:
+        input: true
+    filters:
+      - delayed_on: 20ms
+      - delayed_off: 20ms
+
+
+  # ----------------------------------------------------------
+  # VKL STI GPIO2
+  # notranji pull-up
+  # ----------------------------------------------------------
+
+  - platform: gpio
+    name: "VKL STI"
+    id: vkl_sti
+    pin:
+      number: GPIO2
+      inverted: true
+      mode:
+        input: true
+        pullup: true
+    filters:
+      - delayed_on: 20ms
+      - delayed_off: 20ms
+
+
+# ============================================================
+# RELEJI
+#
+# Klasicna 4-kanalna LOW-trigger relejna ploscica
+#
+# inverted: true:
+# ESP GPIO LOW  = RELE ON
+# ESP GPIO HIGH = RELE OFF
+# ============================================================
+
+switch:
+
+  - platform: gpio
+    name: "R1"
+    id: r1
+    pin:
+      number: GPIO19
+      inverted: true
+    restore_mode: ALWAYS_OFF
+
+  - platform: gpio
+    name: "R2"
+    id: r2
+    pin:
+      number: GPIO23
+      inverted: true
+    restore_mode: ALWAYS_OFF
+
+  - platform: gpio
+    name: "R3"
+    id: r3
+    pin:
+      number: GPIO25
+      inverted: true
+    restore_mode: ALWAYS_OFF
+
+  - platform: gpio
+    name: "R4"
+    id: r4
+    pin:
+      number: GPIO12
+      inverted: true
+    restore_mode: ALWAYS_OFF
+
+
+# ============================================================
+# OLED
+#
+# Samodejno menja 3 strani vsakih 4 sekund
+# ============================================================
+
+display:
+
+  - platform: ssd1306_i2c
+    model: "SH1106 128x64"
+    address: 0x3C
+    update_interval: 1s
+
+    lambda: |-
+
+      int page = (millis() / 4000) % 3;
+
+      // ======================================================
+      // STRAN 1 - TEMPERATURE
+      // ======================================================
+
+      if (page == 0) {
+
+        it.printf(0, 0, id(font_13), "ESP32 TEST");
+
+        it.printf(0, 17, id(font_10),
+                  "HP:%5.1f  TG:%5.1f",
+                  id(thp).state,
+                  id(ttg).state);
+
+        it.printf(0, 29, id(font_10),
+                  "SV:%5.1f  HV:%5.1f",
+                  id(tsv).state,
+                  id(thv).state);
+
+        it.printf(0, 41, id(font_10),
+                  "TV:%5.1f  TR:%5.1f",
+                  id(ttv).state,
+                  id(ttr).state);
+
+        it.printf(0, 53, id(font_10),
+                  "TEMPERATURE");
+
+      }
+
+
+      // ======================================================
+      // STRAN 2 - PRETOKI
+      // ======================================================
+
+      else if (page == 1) {
+
+        it.printf(0, 0, id(font_13), "FLOW  L/min");
+
+        it.printf(0, 17, id(font_10),
+                  "F1:%4.1f F2:%4.1f",
+                  id(fl1).state,
+                  id(fl2).state);
+
+        it.printf(0, 29, id(font_10),
+                  "F3:%4.1f F4:%4.1f",
+                  id(fl3).state,
+                  id(fl4).state);
+
+        it.printf(0, 41, id(font_10),
+                  "F5:%4.1f F6:%4.1f",
+                  id(fl5).state,
+                  id(fl6).state);
+
+        it.printf(0, 53, id(font_10),
+                  "YF-B10 / 476");
+
+      }
+
+
+      // ======================================================
+      // STRAN 3 - TIPKE IN RELEJI
+      // ======================================================
+
+      else {
+
+        it.printf(0, 0, id(font_13), "IO TEST");
+
+        it.printf(0, 17, id(font_10),
+                  "S:%d I:%d D:%d",
+                  id(tipka_sel).state,
+                  id(tipka_inc).state,
+                  id(tipka_dec).state);
+
+        it.printf(0, 29, id(font_10),
+                  "N:%d B:%d V:%d",
+                  id(tipka_next).state,
+                  id(tipka_bef).state,
+                  id(vkl_sti).state);
+
+        it.printf(0, 41, id(font_10),
+                  "R:%d %d %d %d",
+                  id(r1).state,
+                  id(r2).state,
+                  id(r3).state,
+                  id(r4).state);
+
+        it.printf(0, 53, id(font_10),
+                  "WiFi %.0f dBm",
+                  id(wifi_signal_db).state);
+      }
