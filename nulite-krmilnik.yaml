@@ -52,6 +52,10 @@ font:
 
 # ============================================================
 # 1-WIRE
+#
+# t-HPOut = GPIO13
+# t-TG    = GPIO14
+# t-DHW   = GPIO26
 # ============================================================
 
 one_wire:
@@ -66,7 +70,7 @@ one_wire:
 
   - platform: gpio
     pin: GPIO26
-    id: ow_sv
+    id: ow_dhw
 
 
 # ============================================================
@@ -76,30 +80,11 @@ one_wire:
 number:
 
   # ----------------------------------------------------------
-  # R1 - ventil sanitarne vode
-  #
-  # ON  : t-HPOut < t-SV
-  # OFF : t-HPOut > t-SV + histereza
-  # ----------------------------------------------------------
-
-  - platform: template
-    name: "SV Histereza"
-    id: sv_histereza
-    min_value: 0.1
-    max_value: 10.0
-    step: 0.1
-    initial_value: 1.0
-    restore_value: true
-    optimistic: true
-    unit_of_measurement: "°C"
-
-    on_value:
-      then:
-        - script.execute: kontrola_sv
-
-
-  # ----------------------------------------------------------
   # R4 - preklopni ventil HP / TG
+  #
+  # ON  : t-TG > meja
+  # OFF : t-TG < meja - histereza
+  # VMES: ohrani stanje
   # ----------------------------------------------------------
 
   - platform: template
@@ -159,61 +144,66 @@ select:
 script:
 
   # ==========================================================
-  # R1 - DHW / VENTIL SANITARNE VODE
+  # DHW - R1
   #
-  # BLOKADA:
+  # PRIORITETA 1:
   #
-  # switch.zhi_neng_switch = OFF
+  # HP = OFF
   # IN
-  # ventil HP/TG = OFF
+  # HP/TG ventil = OFF
   #
-  # -> DHW OFF
+  # -> DHW ON
   #
   # SICER:
   #
-  # ON  : tHP < tSV
-  # OFF : tHP > tSV + histereza
+  # t-HPOut < t-DHW  -> DHW ON
+  # t-HPOut >= t-DHW -> DHW OFF
   #
-  # Vmes ohrani stanje
+  # Če stanje HP iz HA ni na voljo,
+  # se uporabi temperaturna logika.
   # ==========================================================
 
-  - id: kontrola_sv
+  - id: kontrola_dhw
     mode: restart
 
     then:
       - lambda: |-
 
+          // --------------------------------------------------
+          // HP OFF + HP/TG OFF -> DHW ON
+          // --------------------------------------------------
+
           if (id(zhi_neng_switch_state).has_state()) {
 
             if (!id(zhi_neng_switch_state).state &&
-                id(ventil_hp_tg).state) {
+                !id(ventil_hp_tg).state) {
 
-              id(ventil_sv).turn_off();
+              id(dhw).turn_on();
               return;
             }
           }
 
 
+          // --------------------------------------------------
+          // TEMPERATURNA LOGIKA
+          // --------------------------------------------------
+
           if (isnan(id(t_hpout).state) ||
-              isnan(id(t_sv).state)) {
+              isnan(id(t_dhw).state)) {
+
             return;
           }
 
 
-          float hp = id(t_hpout).state;
-          float sv = id(t_sv).state;
-          float hyst = id(sv_histereza).state;
+          if (id(t_hpout).state < id(t_dhw).state) {
 
-
-          if (hp < sv) {
-
-            id(ventil_sv).turn_on();
+            id(dhw).turn_on();
 
           }
 
-          else if (hp > (sv + hyst)) {
+          else {
 
-            id(ventil_sv).turn_off();
+            id(dhw).turn_off();
 
           }
 
@@ -221,10 +211,11 @@ script:
   # ==========================================================
   # R4 - PREKLOPNI VENTIL HP / TG
   #
-  # ON  : tTG > meja
-  # OFF : tTG < meja - histereza
+  # ON  : t-TG > meja
+  # OFF : t-TG < meja - histereza
   #
-  # Vmes ohrani stanje
+  # VMES:
+  # ohrani trenutno stanje
   # ==========================================================
 
   - id: kontrola_hp_tg
@@ -234,6 +225,7 @@ script:
       - lambda: |-
 
           if (isnan(id(t_tg).state)) {
+
             return;
           }
 
@@ -276,7 +268,7 @@ sensor:
 
     on_value:
       then:
-        - script.execute: kontrola_sv
+        - script.execute: kontrola_dhw
 
 
   - platform: dallas_temp
@@ -293,16 +285,16 @@ sensor:
 
 
   - platform: dallas_temp
-    one_wire_id: ow_sv
-    name: "t-SV"
-    id: t_sv
+    one_wire_id: ow_dhw
+    name: "t-DHW"
+    id: t_dhw
     resolution: 10
     update_interval: 5s
     accuracy_decimals: 1
 
     on_value:
       then:
-        - script.execute: kontrola_sv
+        - script.execute: kontrola_dhw
 
 
   # ==========================================================
@@ -456,11 +448,7 @@ sensor:
   # ==========================================================
   # Fl-AC G1 - GPIO16
   #
-  # Merimo frekvenco v Hz.
-  #
-  # pulse_meter osnovno daje pulses/min
-  #
-  # Hz = pulses/min / 60
+  # najprej merimo frekvenco v Hz
   # ==========================================================
 
   - platform: pulse_meter
@@ -488,7 +476,7 @@ sensor:
 
 
   # ----------------------------------------------------------
-  # Izračun G1
+  # IZRAČUN G1
   #
   # 6Q-8:
   # F = 6Q - 8
@@ -539,7 +527,6 @@ sensor:
   # GPIO17 - Fl-DHW
   #
   # 3/4"
-  # 486 pulses/L
   # ==========================================================
 
   - platform: pulse_meter
@@ -573,7 +560,6 @@ sensor:
   # GPIO18 - Fl-Konv In
   #
   # 3/4"
-  # 486 pulses/L
   # ==========================================================
 
   - platform: pulse_meter
@@ -607,7 +593,6 @@ sensor:
   # GPIO27 - Fl-Konv BP
   #
   # 3/4"
-  # 486 pulses/L
   # ==========================================================
 
   - platform: pulse_meter
@@ -667,7 +652,9 @@ text_sensor:
 binary_sensor:
 
   # ==========================================================
-  # SWITCH IZ HOME ASSISTANTA
+  # HP STANJE IZ HOME ASSISTANTA
+  #
+  # switch.zhi_neng_switch
   # ==========================================================
 
   - platform: homeassistant
@@ -677,7 +664,7 @@ binary_sensor:
 
     on_state:
       then:
-        - script.execute: kontrola_sv
+        - script.execute: kontrola_dhw
 
 
   # ----------------------------------------------------------
@@ -814,12 +801,12 @@ switch:
 
   # ----------------------------------------------------------
   # R1 GPIO19
-  # SANITARNA VODA
+  # DHW
   # ----------------------------------------------------------
 
   - platform: gpio
-    name: "Ventil sanitarne vode"
-    id: ventil_sv
+    name: "DHW"
+    id: dhw
 
     pin:
       number: GPIO19
@@ -831,7 +818,7 @@ switch:
   # ----------------------------------------------------------
   # R2 GPIO23
   #
-  # RADIATOR
+  # MEŠALNI VENTIL RADIATORJEV
   #
   # ZA ZDAJ BREZ AVTOMATSKE LOGIKE
   # ----------------------------------------------------------
@@ -849,7 +836,7 @@ switch:
 
   # ----------------------------------------------------------
   # R3 GPIO25
-  # KONVEKTOR
+  # MEŠALNI VENTIL KONVEKTORJEV
   # ----------------------------------------------------------
 
   - platform: gpio
@@ -865,7 +852,7 @@ switch:
 
   # ----------------------------------------------------------
   # R4 GPIO12
-  # HP / TG
+  # PREKLOPNI VENTIL HP / TG
   # ----------------------------------------------------------
 
   - platform: gpio
@@ -880,15 +867,15 @@ switch:
 
     on_turn_on:
       then:
-        - script.execute: kontrola_sv
+        - script.execute: kontrola_dhw
 
     on_turn_off:
       then:
-        - script.execute: kontrola_sv
+        - script.execute: kontrola_dhw
 
 
 # ============================================================
-# OLED
+# OLED SH1106 128x64
 # ============================================================
 
 display:
@@ -916,7 +903,7 @@ display:
         );
 
         it.printf(
-          0, 18,
+          0, 17,
           id(font_10),
           "HP:%5.1f TG:%5.1f",
           id(t_hpout).state,
@@ -924,20 +911,27 @@ display:
         );
 
         it.printf(
-          0, 31,
+          0, 30,
           id(font_10),
-          "SV:%5.1f",
-          id(t_sv).state
+          "DHW:%5.1f",
+          id(t_dhw).state
         );
 
         it.printf(
-          0, 44,
+          0, 43,
           id(font_10),
           "D:%d R:%d K:%d T:%d",
-          id(ventil_sv).state,
+          id(dhw).state,
           id(ventil_rad).state,
           id(ventil_konv).state,
           id(ventil_hp_tg).state
+        );
+
+        it.printf(
+          0, 55,
+          id(font_10),
+          "WiFi %.0f dBm",
+          id(wifi_signal_db).state
         );
       }
 
@@ -948,7 +942,11 @@ display:
 
       else if (page == 1) {
 
-        it.printf(0, 0, id(font_13), "FLOW 1");
+        it.printf(
+          0, 0,
+          id(font_13),
+          "FLOW 1"
+        );
 
         it.printf(
           0, 17,
@@ -986,32 +984,36 @@ display:
 
       else if (page == 2) {
 
-        it.printf(0, 0, id(font_13), "FLOW 2");
+        it.printf(
+          0, 0,
+          id(font_13),
+          "FLOW 2"
+        );
 
         it.printf(
           0, 17,
           id(font_10),
-          "GeoI:%5.1f GeoO:%5.1f",
-          id(fl_geo_in).state,
+          "GeoI:%5.1f",
+          id(fl_geo_in).state
+        );
+
+        it.printf(
+          0, 29,
+          id(font_10),
+          "GeoO:%5.1f",
           id(fl_geo_out).state
         );
 
         it.printf(
-          0, 30,
+          0, 41,
           id(font_10),
-          "KonI:%5.1f",
-          id(fl_konv_in).state
-        );
-
-        it.printf(
-          0, 42,
-          id(font_10),
-          "KonB:%5.1f",
+          "KonI:%4.1f B:%4.1f",
+          id(fl_konv_in).state,
           id(fl_konv_bp).state
         );
 
         it.printf(
-          0, 54,
+          0, 53,
           id(font_10),
           "G1:%s %.1fHz",
           id(g1_karakteristika).current_option() == "6Q-8"
@@ -1028,15 +1030,14 @@ display:
 
       else {
 
-        const char *zhi = "?";
+        const char *hp = "?";
 
 
         if (id(zhi_neng_switch_state).has_state()) {
 
-          zhi = id(zhi_neng_switch_state).state
+          hp = id(zhi_neng_switch_state).state
             ? "ON"
             : "OFF";
-
         }
 
 
@@ -1049,8 +1050,8 @@ display:
         it.printf(
           0, 17,
           id(font_10),
-          "ZHI:%s HP/TG:%d",
-          zhi,
+          "HP:%s HP/TG:%d",
+          hp,
           id(ventil_hp_tg).state
         );
 
@@ -1058,21 +1059,21 @@ display:
           0, 29,
           id(font_10),
           "DHW:%d RAD:%d",
-          id(ventil_sv).state,
+          id(dhw).state,
           id(ventil_rad).state
         );
 
         it.printf(
           0, 41,
           id(font_10),
-          "SV H:%.1f",
-          id(sv_histereza).state
+          "KONV:%d",
+          id(ventil_konv).state
         );
 
         it.printf(
           0, 53,
           id(font_10),
-          "TG:%.1f/%.1f",
+          "TG %.1f / %.1f",
           id(tg_preklop_temperatura).state,
           id(tg_preklop_histereza).state
         );
