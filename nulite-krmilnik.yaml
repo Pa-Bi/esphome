@@ -52,39 +52,25 @@ font:
 
 # ============================================================
 # 1-WIRE
-# vsak DS18B20 na svojem GPIO
-# zunanji 4.7k pull-up DATA -> 3.3V
 # ============================================================
 
 one_wire:
 
   - platform: gpio
     pin: GPIO13
-    id: ow_thp
+    id: ow_hpout
 
   - platform: gpio
     pin: GPIO14
-    id: ow_ttg
+    id: ow_tg
 
   - platform: gpio
     pin: GPIO26
-    id: ow_tsv
-
-  - platform: gpio
-    pin: GPIO27
-    id: ow_thv
-
-  - platform: gpio
-    pin: GPIO32
-    id: ow_ttv
-
-  - platform: gpio
-    pin: GPIO33
-    id: ow_ttr
+    id: ow_sv
 
 
 # ============================================================
-# NASTAVITVE IZ HOME ASSISTANTA
+# NASTAVITVE V HOME ASSISTANTU
 # ============================================================
 
 number:
@@ -92,14 +78,13 @@ number:
   # ----------------------------------------------------------
   # R1 - ventil sanitarne vode
   #
-  # ON  : tHP < tSV
-  # OFF : tHP > tSV + histereza
-  # VMES: ohrani stanje
+  # ON  : t-HPOut < t-SV
+  # OFF : t-HPOut > t-SV + histereza
   # ----------------------------------------------------------
 
   - platform: template
-    name: "DHW Histereza"
-    id: dhw_histereza
+    name: "SV Histereza"
+    id: sv_histereza
     min_value: 0.1
     max_value: 10.0
     step: 0.1
@@ -114,50 +99,14 @@ number:
 
 
   # ----------------------------------------------------------
-  # R2 - mešalni ventil radiatorjev
-  #
-  # ON  : tHP < nastavljena temperatura
-  # OFF : tHP > nastavitev + histereza
-  # VMES: ohrani stanje
-  # ----------------------------------------------------------
-
-  - platform: template
-    name: "Radiator izklop"
-    id: rad_temperatura
-    min_value: 8.0
-    max_value: 18.0
-    step: 0.5
-    initial_value: 15.0
-    restore_value: true
-    optimistic: true
-    unit_of_measurement: "°C"
-
-
-
-  - platform: template
-    name: "Radiator Histereza"
-    id: rad_histereza
-    min_value: 0.1
-    max_value: 5.0
-    step: 0.1
-    initial_value: 2.0
-    restore_value: true
-    optimistic: true
-    unit_of_measurement: "°C"
-
-      # ----------------------------------------------------------
   # R4 - preklopni ventil HP / TG
-  #
-  # ON  : tTG > nastavljena temperatura
-  # OFF : tTG < nastavitev - histereza
-  # VMES: ohrani stanje
   # ----------------------------------------------------------
 
   - platform: template
-    name: "TG Vklop Temperatura"
-    id: tg_vklop_temperatura
-    min_value: 45.0
-    max_value: 65.0
+    name: "TG Preklop Temperatura"
+    id: tg_preklop_temperatura
+    min_value: 20.0
+    max_value: 90.0
     step: 0.5
     initial_value: 55.0
     restore_value: true
@@ -170,8 +119,8 @@ number:
 
 
   - platform: template
-    name: "TG Vklop Histereza"
-    id: tg_vklop_histereza
+    name: "TG Preklop Histereza"
+    id: tg_preklop_histereza
     min_value: 0.1
     max_value: 10.0
     step: 0.1
@@ -186,99 +135,125 @@ number:
 
 
 # ============================================================
+# IZBIRA KARAKTERISTIKE G1 - Fl-AC
+# ============================================================
+
+select:
+
+  - platform: template
+    name: "Fl-AC G1 karakteristika"
+    id: g1_karakteristika
+    optimistic: true
+    restore_value: true
+    initial_option: "8Q-4"
+
+    options:
+      - "6Q-8"
+      - "8Q-4"
+
+
+# ============================================================
 # KRMILNA LOGIKA
 # ============================================================
 
 script:
 
   # ==========================================================
-  # R1 - VENTIL SANITARNE VODE
+  # R1 - DHW / VENTIL SANITARNE VODE
   #
-  # ON:
-  #     tHP < tSV
+  # BLOKADA:
   #
-  # OFF:
-  #     tHP > tSV + histereza
+  # switch.zhi_neng_switch = OFF
+  # IN
+  # ventil HP/TG = OFF
   #
-  # VMES:
-  #     brez spremembe
+  # -> DHW OFF
+  #
+  # SICER:
+  #
+  # ON  : tHP < tSV
+  # OFF : tHP > tSV + histereza
+  #
+  # Vmes ohrani stanje
   # ==========================================================
 
   - id: kontrola_sv
     mode: restart
+
     then:
       - lambda: |-
 
-          if (isnan(id(thp).state) || isnan(id(tsv).state)) {
+          if (id(zhi_neng_switch_state).has_state()) {
+
+            if (!id(zhi_neng_switch_state).state &&
+                !id(ventil_hp_tg).state) {
+
+              id(ventil_sv).turn_off();
+              return;
+            }
+          }
+
+
+          if (isnan(id(t_hpout).state) ||
+              isnan(id(t_sv).state)) {
             return;
           }
 
-          float hp = id(thp).state;
-          float sv = id(tsv).state;
-          float hyst = id(dhw_histereza).state;
+
+          float hp = id(t_hpout).state;
+          float sv = id(t_sv).state;
+          float hyst = id(sv_histereza).state;
+
 
           if (hp < sv) {
+
             id(ventil_sv).turn_on();
+
           }
+
           else if (hp > (sv + hyst)) {
+
             id(ventil_sv).turn_off();
+
           }
 
-          // VMESNO OBMOČJE:
-          // sv <= hp <= sv + hyst
-          // stanje ventila ostane nespremenjeno
 
-
-  # ==========================================================
-  # R2 - MEŠALNI VENTIL RADIATORJEV
-  #
-  # ON:
-  #     tHP < meja
-  #
-  # OFF:
-  #     tHP > meja + histereza
-  #
-  # VMES:
-  #     brez spremembe
-  # ==========================================================
-
- 
   # ==========================================================
   # R4 - PREKLOPNI VENTIL HP / TG
   #
-  # ON:
-  #     tTG > meja
+  # ON  : tTG > meja
+  # OFF : tTG < meja - histereza
   #
-  # OFF:
-  #     tTG < meja - histereza
-  #
-  # VMES:
-  #     brez spremembe
+  # Vmes ohrani stanje
   # ==========================================================
 
   - id: kontrola_hp_tg
     mode: restart
+
     then:
       - lambda: |-
 
-          if (isnan(id(ttg).state)) {
+          if (isnan(id(t_tg).state)) {
             return;
           }
 
-          float tg = id(ttg).state;
-          float meja = id(tg_vklop_temperatura).state;
-          float hyst = id(tg_vklop_histereza).state;
+
+          float tg = id(t_tg).state;
+          float meja = id(tg_preklop_temperatura).state;
+          float hyst = id(tg_preklop_histereza).state;
+
 
           if (tg > meja) {
+
             id(ventil_hp_tg).turn_on();
-          }
-          else if (tg < (meja - hyst)) {
-            id(ventil_hp_tg).turn_off();
+
           }
 
-          // VMESNO OBMOČJE:
-          // meja-hyst <= tg <= meja
-          // stanje ostane nespremenjeno
+          else if (tg < (meja - hyst)) {
+
+            id(ventil_hp_tg).turn_off();
+
+          }
 
 
 # ============================================================
@@ -292,9 +267,9 @@ sensor:
   # ==========================================================
 
   - platform: dallas_temp
-    one_wire_id: ow_thp
-    name: "tHP"
-    id: thp
+    one_wire_id: ow_hpout
+    name: "t-HPOut"
+    id: t_hpout
     resolution: 10
     update_interval: 5s
     accuracy_decimals: 1
@@ -304,11 +279,10 @@ sensor:
         - script.execute: kontrola_sv
 
 
-
   - platform: dallas_temp
-    one_wire_id: ow_ttg
-    name: "tTG"
-    id: ttg
+    one_wire_id: ow_tg
+    name: "t-TG"
+    id: t_tg
     resolution: 10
     update_interval: 5s
     accuracy_decimals: 1
@@ -319,9 +293,9 @@ sensor:
 
 
   - platform: dallas_temp
-    one_wire_id: ow_tsv
-    name: "tSV"
-    id: tsv
+    one_wire_id: ow_sv
+    name: "t-SV"
+    id: t_sv
     resolution: 10
     update_interval: 5s
     accuracy_decimals: 1
@@ -331,180 +305,340 @@ sensor:
         - script.execute: kontrola_sv
 
 
-  - platform: dallas_temp
-    one_wire_id: ow_thv
-    name: "tHV"
-    id: thv
-    resolution: 10
-    update_interval: 5s
-    accuracy_decimals: 1
-
-
-  - platform: dallas_temp
-    one_wire_id: ow_ttv
-    name: "tTV"
-    id: ttv
-    resolution: 10
-    update_interval: 5s
-    accuracy_decimals: 1
-
-
-  - platform: dallas_temp
-    one_wire_id: ow_ttr
-    name: "tTR"
-    id: ttr
-    resolution: 10
-    update_interval: 5s
-    accuracy_decimals: 1
-
-
   # ==========================================================
-  # FLOW YF-B10
+  # FLOW 3/4"
   #
-  # 476 pulzov / liter
+  # F = 8.1 * Q
   #
-  # L/min = pulses/min / 476
+  # 486 pulses/L
   #
-  # faktor:
-  # 1 / 476 = 0.00210084
-  #
-  # zunanji 4.7k pull-up na 3.3V
+  # faktor = 1 / 486
+  #        = 0.0020576132
   # ==========================================================
 
-  - platform: pulse_meter
-    name: "FL1"
-    id: fl1
-    pin:
-      number: GPIO15
-      mode:
-        input: true
-    unit_of_measurement: "L/min"
-    accuracy_decimals: 2
-    internal_filter: 100us
-    timeout: 5s
-    filters:
-      - multiply: 0.00210084
 
-    total:
-      name: "FL1 Skupaj"
-      unit_of_measurement: "L"
-      accuracy_decimals: 1
-      filters:
-        - multiply: 0.00210084
-
+  # ----------------------------------------------------------
+  # GPIO4 - Fl-Radi In
+  # ----------------------------------------------------------
 
   - platform: pulse_meter
-    name: "FL2"
-    id: fl2
-    pin:
-      number: GPIO16
-      mode:
-        input: true
-    unit_of_measurement: "L/min"
-    accuracy_decimals: 2
-    internal_filter: 100us
-    timeout: 5s
-    filters:
-      - multiply: 0.00210084
+    name: "Fl-Radi In"
+    id: fl_radi_in
 
-    total:
-      name: "FL2 Skupaj"
-      unit_of_measurement: "L"
-      accuracy_decimals: 1
-      filters:
-        - multiply: 0.00210084
-
-
-  - platform: pulse_meter
-    name: "FL3"
-    id: fl3
-    pin:
-      number: GPIO17
-      mode:
-        input: true
-    unit_of_measurement: "L/min"
-    accuracy_decimals: 2
-    internal_filter: 100us
-    timeout: 5s
-    filters:
-      - multiply: 0.00210084
-
-    total:
-      name: "FL3 Skupaj"
-      unit_of_measurement: "L"
-      accuracy_decimals: 1
-      filters:
-        - multiply: 0.00210084
-
-
-  - platform: pulse_meter
-    name: "FL4"
-    id: fl4
-    pin:
-      number: GPIO18
-      mode:
-        input: true
-    unit_of_measurement: "L/min"
-    accuracy_decimals: 2
-    internal_filter: 100us
-    timeout: 5s
-    filters:
-      - multiply: 0.00210084
-
-    total:
-      name: "FL4 Skupaj"
-      unit_of_measurement: "L"
-      accuracy_decimals: 1
-      filters:
-        - multiply: 0.00210084
-
-
-  - platform: pulse_meter
-    name: "FL5"
-    id: fl5
     pin:
       number: GPIO4
       mode:
         input: true
+
     unit_of_measurement: "L/min"
     accuracy_decimals: 2
-    internal_filter: 100us
     timeout: 5s
+    internal_filter: 100us
+
     filters:
-      - multiply: 0.00210084
+      - multiply: 0.0020576132
+      - throttle_average: 2s
 
     total:
-      name: "FL5 Skupaj"
+      name: "Fl-Radi In Skupaj"
       unit_of_measurement: "L"
       accuracy_decimals: 1
-      filters:
-        - multiply: 0.00210084
 
+      filters:
+        - multiply: 0.0020576132
+
+
+  # ----------------------------------------------------------
+  # GPIO5 - Fl-Radi BP
+  # ----------------------------------------------------------
 
   - platform: pulse_meter
-    name: "FL6"
-    id: fl6
+    name: "Fl-Radi BP"
+    id: fl_radi_bp
+
     pin:
       number: GPIO5
       mode:
         input: true
+
     unit_of_measurement: "L/min"
     accuracy_decimals: 2
-    internal_filter: 100us
     timeout: 5s
+    internal_filter: 100us
+
     filters:
-      - multiply: 0.00210084
+      - multiply: 0.0020576132
+      - throttle_average: 2s
 
     total:
-      name: "FL6 Skupaj"
+      name: "Fl-Radi BP Skupaj"
       unit_of_measurement: "L"
       accuracy_decimals: 1
+
       filters:
-        - multiply: 0.00210084
+        - multiply: 0.0020576132
 
 
   # ==========================================================
-  # WIFI SIGNAL
+  # FLOW GEO 5/4"
+  #
+  # F = 1.8 * Q
+  #
+  # 108 pulses/L
+  #
+  # faktor = 1 / 108
+  #        = 0.0092592593
+  # ==========================================================
+
+
+  # ----------------------------------------------------------
+  # GPIO15 - Fl-Geo In
+  # ----------------------------------------------------------
+
+  - platform: pulse_meter
+    name: "Fl-Geo In"
+    id: fl_geo_in
+
+    pin:
+      number: GPIO15
+      mode:
+        input: true
+
+    unit_of_measurement: "L/min"
+    accuracy_decimals: 2
+    timeout: 5s
+    internal_filter: 100us
+
+    filters:
+      - multiply: 0.0092592593
+      - throttle_average: 2s
+
+    total:
+      name: "Fl-Geo In Skupaj"
+      unit_of_measurement: "L"
+      accuracy_decimals: 1
+
+      filters:
+        - multiply: 0.0092592593
+
+
+  # ----------------------------------------------------------
+  # GPIO32 - Fl-Geo Out
+  # ----------------------------------------------------------
+
+  - platform: pulse_meter
+    name: "Fl-Geo Out"
+    id: fl_geo_out
+
+    pin:
+      number: GPIO32
+      mode:
+        input: true
+
+    unit_of_measurement: "L/min"
+    accuracy_decimals: 2
+    timeout: 5s
+    internal_filter: 100us
+
+    filters:
+      - multiply: 0.0092592593
+      - throttle_average: 2s
+
+    total:
+      name: "Fl-Geo Out Skupaj"
+      unit_of_measurement: "L"
+      accuracy_decimals: 1
+
+      filters:
+        - multiply: 0.0092592593
+
+
+  # ==========================================================
+  # Fl-AC G1 - GPIO16
+  #
+  # Merimo frekvenco v Hz.
+  #
+  # pulse_meter osnovno daje pulses/min
+  #
+  # Hz = pulses/min / 60
+  # ==========================================================
+
+  - platform: pulse_meter
+    name: "Fl-AC Frekvenca"
+    id: fl_ac_hz
+
+    pin:
+      number: GPIO16
+      mode:
+        input: true
+
+    unit_of_measurement: "Hz"
+    accuracy_decimals: 2
+    timeout: 5s
+    internal_filter: 100us
+
+    filters:
+      - multiply: 0.0166666667
+      - throttle_average: 2s
+
+    total:
+      name: "Fl-AC Pulzi Skupaj"
+      unit_of_measurement: "pulses"
+      accuracy_decimals: 0
+
+
+  # ----------------------------------------------------------
+  # Izračun G1
+  #
+  # 6Q-8:
+  # F = 6Q - 8
+  # Q = (F + 8) / 6
+  #
+  # 8Q-4:
+  # F = 8Q - 4
+  # Q = (F + 4) / 8
+  # ----------------------------------------------------------
+
+  - platform: template
+    name: "Fl-AC"
+    id: fl_ac
+    unit_of_measurement: "L/min"
+    accuracy_decimals: 2
+    update_interval: 1s
+
+    lambda: |-
+
+      float f = id(fl_ac_hz).state;
+
+
+      if (isnan(f)) {
+
+        return NAN;
+
+      }
+
+
+      if (f <= 0.0) {
+
+        return 0.0;
+
+      }
+
+
+      if (id(g1_karakteristika).current_option() == "6Q-8") {
+
+        return (f + 8.0) / 6.0;
+
+      }
+
+
+      return (f + 4.0) / 8.0;
+
+
+  # ==========================================================
+  # GPIO17 - Fl-DHW
+  #
+  # 3/4"
+  # 486 pulses/L
+  # ==========================================================
+
+  - platform: pulse_meter
+    name: "Fl-DHW"
+    id: fl_dhw
+
+    pin:
+      number: GPIO17
+      mode:
+        input: true
+
+    unit_of_measurement: "L/min"
+    accuracy_decimals: 2
+    timeout: 5s
+    internal_filter: 100us
+
+    filters:
+      - multiply: 0.0020576132
+      - throttle_average: 2s
+
+    total:
+      name: "Fl-DHW Skupaj"
+      unit_of_measurement: "L"
+      accuracy_decimals: 1
+
+      filters:
+        - multiply: 0.0020576132
+
+
+  # ==========================================================
+  # GPIO18 - Fl-Konv In
+  #
+  # 3/4"
+  # 486 pulses/L
+  # ==========================================================
+
+  - platform: pulse_meter
+    name: "Fl-Konv In"
+    id: fl_konv_in
+
+    pin:
+      number: GPIO18
+      mode:
+        input: true
+
+    unit_of_measurement: "L/min"
+    accuracy_decimals: 2
+    timeout: 5s
+    internal_filter: 100us
+
+    filters:
+      - multiply: 0.0020576132
+      - throttle_average: 2s
+
+    total:
+      name: "Fl-Konv In Skupaj"
+      unit_of_measurement: "L"
+      accuracy_decimals: 1
+
+      filters:
+        - multiply: 0.0020576132
+
+
+  # ==========================================================
+  # GPIO27 - Fl-Konv BP
+  #
+  # 3/4"
+  # 486 pulses/L
+  # ==========================================================
+
+  - platform: pulse_meter
+    name: "Fl-Konv BP"
+    id: fl_konv_bp
+
+    pin:
+      number: GPIO27
+      mode:
+        input: true
+
+    unit_of_measurement: "L/min"
+    accuracy_decimals: 2
+    timeout: 5s
+    internal_filter: 100us
+
+    filters:
+      - multiply: 0.0020576132
+      - throttle_average: 2s
+
+    total:
+      name: "Fl-Konv BP Skupaj"
+      unit_of_measurement: "L"
+      accuracy_decimals: 1
+
+      filters:
+        - multiply: 0.0020576132
+
+
+  # ==========================================================
+  # WIFI
   # ==========================================================
 
   - platform: wifi_signal
@@ -520,20 +654,34 @@ sensor:
 text_sensor:
 
   - platform: wifi_info
+
     ip_address:
       name: "ESP IP"
       id: esp_ip
 
 
 # ============================================================
-# TIPKE / DIGITALNI VHOD
+# DIGITALNI VHODI
 # ============================================================
 
 binary_sensor:
 
+  # ==========================================================
+  # SWITCH IZ HOME ASSISTANTA
+  # ==========================================================
+
+  - platform: homeassistant
+    id: zhi_neng_switch_state
+    entity_id: switch.zhi_neng_switch
+    internal: true
+
+    on_state:
+      then:
+        - script.execute: kontrola_sv
+
+
   # ----------------------------------------------------------
   # SEL GPIO0
-  # notranji pull-up ESP32
   # ----------------------------------------------------------
 
   - platform: gpio
@@ -543,6 +691,7 @@ binary_sensor:
     pin:
       number: GPIO0
       inverted: true
+
       mode:
         input: true
         pullup: true
@@ -553,20 +702,20 @@ binary_sensor:
 
 
   # ----------------------------------------------------------
-  # INC GPIO35
-  # brez notranjega pull-up
-  # zunanji 4.7k -> 3.3V
+  # VKL STI GPIO2
   # ----------------------------------------------------------
 
   - platform: gpio
-    name: "INC"
-    id: tipka_inc
+    name: "VKL STI"
+    id: vkl_sti
 
     pin:
-      number: GPIO35
+      number: GPIO2
       inverted: true
+
       mode:
         input: true
+        pullup: true
 
     filters:
       - delayed_on: 20ms
@@ -575,7 +724,7 @@ binary_sensor:
 
   # ----------------------------------------------------------
   # DEC GPIO34
-  # zunanji 4.7k -> 3.3V
+  # zunanji 4.7k pull-up
   # ----------------------------------------------------------
 
   - platform: gpio
@@ -585,6 +734,7 @@ binary_sensor:
     pin:
       number: GPIO34
       inverted: true
+
       mode:
         input: true
 
@@ -594,17 +744,18 @@ binary_sensor:
 
 
   # ----------------------------------------------------------
-  # NEXT GPIO39
-  # zunanji 4.7k -> 3.3V
+  # INC GPIO35
+  # zunanji 4.7k pull-up
   # ----------------------------------------------------------
 
   - platform: gpio
-    name: "NEXT"
-    id: tipka_next
+    name: "INC"
+    id: tipka_inc
 
     pin:
-      number: GPIO39
+      number: GPIO35
       inverted: true
+
       mode:
         input: true
 
@@ -615,7 +766,7 @@ binary_sensor:
 
   # ----------------------------------------------------------
   # BEF GPIO36
-  # zunanji 4.7k -> 3.3V
+  # zunanji 4.7k pull-up
   # ----------------------------------------------------------
 
   - platform: gpio
@@ -625,6 +776,7 @@ binary_sensor:
     pin:
       number: GPIO36
       inverted: true
+
       mode:
         input: true
 
@@ -634,20 +786,20 @@ binary_sensor:
 
 
   # ----------------------------------------------------------
-  # VKL STI GPIO2
-  # notranji pull-up ESP32
+  # NEXT GPIO39
+  # zunanji 4.7k pull-up
   # ----------------------------------------------------------
 
   - platform: gpio
-    name: "VKL STI"
-    id: vkl_sti
+    name: "NEXT"
+    id: tipka_next
 
     pin:
-      number: GPIO2
+      number: GPIO39
       inverted: true
+
       mode:
         input: true
-        pullup: true
 
     filters:
       - delayed_on: 20ms
@@ -656,20 +808,17 @@ binary_sensor:
 
 # ============================================================
 # RELEJI
-#
-# LOW TRIGGER
-# inverted: true
 # ============================================================
 
 switch:
 
   # ----------------------------------------------------------
   # R1 GPIO19
-  # Ventil sanitarne vode
+  # SANITARNA VODA
   # ----------------------------------------------------------
 
   - platform: gpio
-    name: "Ventil DHW"
+    name: "Ventil sanitarne vode"
     id: ventil_sv
 
     pin:
@@ -681,11 +830,14 @@ switch:
 
   # ----------------------------------------------------------
   # R2 GPIO23
-  # Mešalni ventil radiatorjev
+  #
+  # RADIATOR
+  #
+  # ZA ZDAJ BREZ AVTOMATSKE LOGIKE
   # ----------------------------------------------------------
 
   - platform: gpio
-    name: "M-Ventil radiator"
+    name: "Mešalni ventil radiatorjev"
     id: ventil_rad
 
     pin:
@@ -697,12 +849,12 @@ switch:
 
   # ----------------------------------------------------------
   # R3 GPIO25
-  # trenutno prosto
+  # KONVEKTOR
   # ----------------------------------------------------------
 
   - platform: gpio
-    name: "M-Ventil konvektor"
-    id: r3
+    name: "Mešalni ventil konvektorjev"
+    id: ventil_konv
 
     pin:
       number: GPIO25
@@ -713,11 +865,11 @@ switch:
 
   # ----------------------------------------------------------
   # R4 GPIO12
-  # Preklopni ventil HP / TG
+  # HP / TG
   # ----------------------------------------------------------
 
   - platform: gpio
-    name: "M-Ventil HP/TG"
+    name: "Preklopni ventil HP TG"
     id: ventil_hp_tg
 
     pin:
@@ -726,12 +878,17 @@ switch:
 
     restore_mode: ALWAYS_OFF
 
+    on_turn_on:
+      then:
+        - script.execute: kontrola_sv
+
+    on_turn_off:
+      then:
+        - script.execute: kontrola_sv
+
 
 # ============================================================
-# OLED SH1106 128x64
-#
-# 4 strani
-# menjava vsakih 4 sekund
+# OLED
 # ============================================================
 
 display:
@@ -747,170 +904,176 @@ display:
 
 
       // ======================================================
-      // STRAN 1
-      // TEMPERATURE
+      // STRAN 1 - TEMPERATURE
       // ======================================================
 
       if (page == 0) {
 
-        it.printf(0, 0, id(font_13), "TEMPERATURE");
+        it.printf(
+          0, 0,
+          id(font_13),
+          "TEMPERATURE"
+        );
 
         it.printf(
-          0, 17,
+          0, 18,
           id(font_10),
           "HP:%5.1f TG:%5.1f",
-          id(thp).state,
-          id(ttg).state
+          id(t_hpout).state,
+          id(t_tg).state
         );
 
         it.printf(
-          0, 29,
+          0, 31,
           id(font_10),
-          "SV:%5.1f HV:%5.1f",
-          id(tsv).state,
-          id(thv).state
+          "SV:%5.1f",
+          id(t_sv).state
         );
 
         it.printf(
-          0, 41,
+          0, 44,
           id(font_10),
-          "TV:%5.1f TR:%5.1f",
-          id(ttv).state,
-          id(ttr).state
-        );
-
-        it.printf(
-          0, 53,
-          id(font_10),
-          "ESP32 CONTROL"
+          "D:%d R:%d K:%d T:%d",
+          id(ventil_sv).state,
+          id(ventil_rad).state,
+          id(ventil_konv).state,
+          id(ventil_hp_tg).state
         );
       }
 
 
       // ======================================================
-      // STRAN 2
-      // FLOW
+      // STRAN 2 - FLOW 1
       // ======================================================
 
       else if (page == 1) {
 
-        it.printf(0, 0, id(font_13), "FLOW L/min");
+        it.printf(0, 0, id(font_13), "FLOW 1");
 
         it.printf(
           0, 17,
           id(font_10),
-          "F1:%4.1f F2:%4.1f",
-          id(fl1).state,
-          id(fl2).state
+          "RadI:%5.1f",
+          id(fl_radi_in).state
         );
 
         it.printf(
           0, 29,
           id(font_10),
-          "F3:%4.1f F4:%4.1f",
-          id(fl3).state,
-          id(fl4).state
+          "RadB:%5.1f",
+          id(fl_radi_bp).state
         );
 
         it.printf(
           0, 41,
           id(font_10),
-          "F5:%4.1f F6:%4.1f",
-          id(fl5).state,
-          id(fl6).state
+          "DHW :%5.1f",
+          id(fl_dhw).state
         );
 
         it.printf(
           0, 53,
           id(font_10),
-          "YF-B10 476p/L"
+          "AC  :%5.1f",
+          id(fl_ac).state
         );
       }
 
 
       // ======================================================
-      // STRAN 3
-      // VHODI + RELEJI
+      // STRAN 3 - FLOW 2
       // ======================================================
 
       else if (page == 2) {
 
-        it.printf(0, 0, id(font_13), "IO TEST");
+        it.printf(0, 0, id(font_13), "FLOW 2");
 
         it.printf(
           0, 17,
           id(font_10),
-          "S:%d I:%d D:%d",
-          id(tipka_sel).state,
-          id(tipka_inc).state,
-          id(tipka_dec).state
+          "GeoI:%5.1f GeoO:%5.1f",
+          id(fl_geo_in).state,
+          id(fl_geo_out).state
         );
 
         it.printf(
-          0, 29,
+          0, 30,
           id(font_10),
-          "N:%d B:%d V:%d",
-          id(tipka_next).state,
-          id(tipka_bef).state,
-          id(vkl_sti).state
+          "KonI:%5.1f",
+          id(fl_konv_in).state
         );
 
         it.printf(
-          0, 41,
+          0, 42,
           id(font_10),
-          "SV:%d RAD:%d TG:%d",
-          id(ventil_sv).state,
-          id(ventil_rad).state,
-          id(ventil_hp_tg).state
+          "KonB:%5.1f",
+          id(fl_konv_bp).state
         );
 
         it.printf(
-          0, 53,
+          0, 54,
           id(font_10),
-          "WiFi %.0f dBm",
-          id(wifi_signal_db).state
+          "G1:%s %.1fHz",
+          id(g1_karakteristika).current_option() == "6Q-8"
+            ? "6Q-8"
+            : "8Q-4",
+          id(fl_ac_hz).state
         );
       }
 
 
       // ======================================================
-      // STRAN 4
-      // NASTAVITVE AVTOMATIKE
+      // STRAN 4 - SYSTEM
       // ======================================================
 
       else {
 
-        it.printf(0, 0, id(font_13), "NASTAVITVE");
+        const char *zhi = "?";
+
+
+        if (id(zhi_neng_switch_state).has_state()) {
+
+          zhi = id(zhi_neng_switch_state).state
+            ? "ON"
+            : "OFF";
+
+        }
+
+
+        it.printf(
+          0, 0,
+          id(font_13),
+          "SYSTEM"
+        );
 
         it.printf(
           0, 17,
           id(font_10),
-          "SV hyst: %.1fC",
-          id(dhw_histereza).state
+          "ZHI:%s HP/TG:%d",
+          zhi,
+          id(ventil_hp_tg).state
         );
 
         it.printf(
           0, 29,
           id(font_10),
-          "RAD: %.1f / %.1f",
-          id(rad_temperatura).state,
-          id(rad_histereza).state
+          "DHW:%d RAD:%d",
+          id(ventil_sv).state,
+          id(ventil_rad).state
         );
 
         it.printf(
           0, 41,
           id(font_10),
-          "TG:  %.1f / %.1f",
-          id(tg_vklop_temperatura).state,
-          id(tg_vklop_histereza).state
+          "SV H:%.1f",
+          id(sv_histereza).state
         );
 
         it.printf(
           0, 53,
           id(font_10),
-          "SV:%d R:%d TG:%d",
-          id(ventil_sv).state,
-          id(ventil_rad).state,
-          id(ventil_hp_tg).state
+          "TG:%.1f/%.1f",
+          id(tg_preklop_temperatura).state,
+          id(tg_preklop_histereza).state
         );
       }
