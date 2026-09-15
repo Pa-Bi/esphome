@@ -331,14 +331,6 @@ sensor:
       - multiply: 0.0020576132
       - throttle_average: 2s
 
-    total:
-      name: "Fl-Radi In Skupaj"
-      unit_of_measurement: "L"
-      accuracy_decimals: 1
-
-      filters:
-        - multiply: 0.0020576132
-
 
   # ----------------------------------------------------------
   # GPIO5 - Fl-Radi BP
@@ -361,14 +353,6 @@ sensor:
     filters:
       - multiply: 0.0020576132
       - throttle_average: 2s
-
-    total:
-      name: "Fl-Radi BP Skupaj"
-      unit_of_measurement: "L"
-      accuracy_decimals: 1
-
-      filters:
-        - multiply: 0.0020576132
 
 
   # ==========================================================
@@ -405,13 +389,6 @@ sensor:
       - multiply: 0.0092592593
       - throttle_average: 2s
 
-    total:
-      name: "Fl-Geo In Skupaj"
-      unit_of_measurement: "L"
-      accuracy_decimals: 1
-
-      filters:
-        - multiply: 0.0092592593
 
 
   # ----------------------------------------------------------
@@ -436,15 +413,6 @@ sensor:
       - multiply: 0.0092592593
       - throttle_average: 2s
 
-    total:
-      name: "Fl-Geo Out Skupaj"
-      unit_of_measurement: "L"
-      accuracy_decimals: 1
-
-      filters:
-        - multiply: 0.0092592593
-
-
   # ==========================================================
   # Fl-AC G1 - GPIO16
   #
@@ -468,11 +436,6 @@ sensor:
     filters:
       - multiply: 0.0166666667
       - throttle_average: 2s
-
-    total:
-      name: "Fl-AC Pulzi Skupaj"
-      unit_of_measurement: "pulses"
-      accuracy_decimals: 0
 
 
   # ----------------------------------------------------------
@@ -547,14 +510,6 @@ sensor:
       - multiply: 0.0020576132
       - throttle_average: 2s
 
-    total:
-      name: "Fl-DHW Skupaj"
-      unit_of_measurement: "L"
-      accuracy_decimals: 1
-
-      filters:
-        - multiply: 0.0020576132
-
 
   # ==========================================================
   # GPIO18 - Fl-Konv In
@@ -580,14 +535,6 @@ sensor:
       - multiply: 0.0020576132
       - throttle_average: 2s
 
-    total:
-      name: "Fl-Konv In Skupaj"
-      unit_of_measurement: "L"
-      accuracy_decimals: 1
-
-      filters:
-        - multiply: 0.0020576132
-
 
   # ==========================================================
   # GPIO27 - Fl-Konv BP
@@ -612,14 +559,6 @@ sensor:
     filters:
       - multiply: 0.0020576132
       - throttle_average: 2s
-
-    total:
-      name: "Fl-Konv BP Skupaj"
-      unit_of_measurement: "L"
-      accuracy_decimals: 1
-
-      filters:
-        - multiply: 0.0020576132
 
 
   # ==========================================================
