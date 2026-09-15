@@ -69,7 +69,7 @@ one_wire:
     id: ow_tg
 
   - platform: gpio
-    pin: GPIO33
+    pin: GPIO27
     id: ow_dhw
 
 
