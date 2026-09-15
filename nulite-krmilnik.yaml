@@ -547,10 +547,9 @@ sensor:
     id: fl_konv_bp
 
     pin:
-      number: GPIO27
+      number: GPIO26
       mode:
         input: true
-
     unit_of_measurement: "L/min"
     accuracy_decimals: 2
     timeout: 5s
