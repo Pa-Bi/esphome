@@ -27,7 +27,11 @@ wifi:
     gateway: 192.168.178.1
     # The subnet of the network. 255.255.255.0 works for most home networks.
     subnet: 255.255.255.0
-    
+
+
+  use_address: 192.168.178.95
+
+  
   ap:
     ssid: Nulite krmilnik Fallback Hotspot
     password: "w1Ux5nsBtRKx"
