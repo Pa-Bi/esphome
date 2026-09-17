@@ -71,7 +71,7 @@ one_wire:
     id: ow_tg
 
   - platform: gpio
-    pin: GPIO27
+    pin: GPIO26
     id: ow_dhw
 
 
@@ -570,7 +570,7 @@ sensor:
     id: fl_konv_bp
 
     pin:
-      number: GPIO26
+      number: GPIO27
       mode:
         input: true
     unit_of_measurement: "L/min"
