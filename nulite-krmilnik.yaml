@@ -26,6 +26,10 @@ wifi:
     # The subnet of the network. 255.255.255.0 works for most home networks.
     subnet: 255.255.255.0
 
+  reboot_timeout: 3min
+  power_save_mode: NONE
+  fast_connect: true
+
 
     
   ap:
