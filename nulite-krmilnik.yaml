@@ -297,7 +297,7 @@ sensor:
     one_wire_id: ow_hpout
     name: "t-HPOut"
     id: t_hpout
-    resolution: 10
+    resolution: 9
     update_interval: 5s
     accuracy_decimals: 1
 
@@ -310,7 +310,7 @@ sensor:
     one_wire_id: ow_tg
     name: "t-TG"
     id: t_tg
-    resolution: 10
+    resolution: 9
     update_interval: 5s
     accuracy_decimals: 1
 
@@ -323,7 +323,7 @@ sensor:
     one_wire_id: ow_dhw
     name: "t-DHW"
     id: t_dhw
-    resolution: 10
+    resolution: 9
     update_interval: 5s
     accuracy_decimals: 1
 
@@ -364,6 +364,9 @@ sensor:
 
     filters:
       - multiply: 0.0020576132
+
+
+
       - throttle_average: 2s
 
 
