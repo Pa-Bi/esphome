@@ -50,13 +50,15 @@ switch:
       pca9554: tca9554_hub
       number: 0
       mode: OUTPUT
+      inverted: true
     name: "Test Rele 1"
-    inverted: true
+    
 
   - platform: gpio
     pin:
       pca9554: tca9554_hub
       number: 1
       mode: OUTPUT
+      inverted: true
     name: "Test Rele 2"
-    inverted: true
+    
