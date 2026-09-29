@@ -1,0 +1,25 @@
+esphome:
+  name: waveshare-nl-krmilnik
+  friendly_name: WaveShare NL krmilnik
+
+# Replace this with your actual platform if you aren't using ESP32.
+esp32:
+  board: esp32dev
+
+logger:
+
+api:
+  encryption:
+    key: "2j/9B+LdSreJDJYDOOowGGJ/mCTTS409eNuAN8j07j0="
+
+ota:
+  - platform: esphome
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: WaveShare NL kr Fallback Hotspot
+    password: "a6T8cFgcNxTb"
+
+captive_portal:
