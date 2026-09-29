@@ -51,7 +51,6 @@ switch:
       pca9554: tca9554_hub
       number: 0
       mode: OUTPUT
-      inverted: true
     name: "Rele 1 (vDHW)"
 
   - platform: gpio
@@ -59,7 +58,6 @@ switch:
       pca9554: tca9554_hub
       number: 1
       mode: OUTPUT
-      inverted: true
     name: "Rele 2 (Radiatorji)"
 
   - platform: gpio
@@ -67,7 +65,6 @@ switch:
       pca9554: tca9554_hub
       number: 2
       mode: OUTPUT
-      inverted: true
     name: "Rele 3 (Konvektorji)"
 
   - platform: gpio
@@ -75,7 +72,6 @@ switch:
       pca9554: tca9554_hub
       number: 3
       mode: OUTPUT
-      inverted: true
     name: "Rele 4 (Preklop HP/TG)"
 
   - platform: gpio
@@ -83,7 +79,6 @@ switch:
       pca9554: tca9554_hub
       number: 4
       mode: OUTPUT
-      inverted: true
     name: "Rele 5"
 
   - platform: gpio
@@ -91,7 +86,6 @@ switch:
       pca9554: tca9554_hub
       number: 6  # Pozor: Strojni vrstni red na tej Waveshare plošči za Rele 6 uporablja pin 6
       mode: OUTPUT
-      inverted: true
     name: "Rele 6"
 
   - platform: gpio
@@ -99,7 +93,6 @@ switch:
       pca9554: tca9554_hub
       number: 5  # Pozor: Strojni vrstni red na tej Waveshare plošči za Rele 7 uporablja pin 5
       mode: OUTPUT
-      inverted: true
     name: "Rele 7"
 
   - platform: gpio
@@ -107,5 +100,4 @@ switch:
       pca9554: tca9554_hub
       number: 7
       mode: OUTPUT
-      inverted: true
     name: "Rele 8"
