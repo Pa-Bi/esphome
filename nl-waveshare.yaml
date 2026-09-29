@@ -50,7 +50,6 @@ switch:
       pca9554: tca9554_hub
       number: 0
       mode: OUTPUT
-      inverted: true
     name: "Test Rele 1"
     
 
@@ -59,6 +58,5 @@ switch:
       pca9554: tca9554_hub
       number: 1
       mode: OUTPUT
-      inverted: true
     name: "Test Rele 2"
     
