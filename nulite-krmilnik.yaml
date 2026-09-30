@@ -183,27 +183,6 @@ script:
     then:
       - lambda: |-
 
-          // ==================================================
-          // PRIORITETA:
-          //
-          // HP OFF + HP/TG OFF
-          // -> DHW ZAPRT
-          // ==================================================
-
-          if (id(zhi_neng_switch_state).has_state()) {
-
-            if (!id(zhi_neng_switch_state).state &&
-                !id(ventil_hp_tg).state) {
-
-              // R1 OFF
-              // NC sklenjen
-              // 230V na MV DHW
-              // ventil ZAPRT
-
-              id(dhw).turn_off();
-              return;
-            }
-          }
 
 
           // ==================================================
