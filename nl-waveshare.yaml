@@ -25,15 +25,29 @@ wifi:
     ssid: NL WaveShare Fallback Hotspot
     password: "NOUEwhgpwR1N"
 
+# Zamenjaj sedanjo konfiguracijo od "captive_portal:" navzdol s to vsebino.
+# Nulite FLM: Modbus RTU, naslov 1, 9600 8N1.
+
 captive_portal:
 
 # ============================================================
-# NULITE RS485 MODBUS – PREIZKUS POVEZAVE
-# Nulite A2 -> Waveshare A
-# Nulite B2 -> Waveshare B
-# 9600 baud, 8N1, Modbus naslov 1
+# INTERNI I2C VOD IN 8 RELEJEV WAVESHARE
 # ============================================================
+i2c:
+  sda: GPIO42
+  scl: GPIO41
+  scan: true
+  id: waveshare_i2c_bus
 
+pca9554:
+  - id: waveshare_pca9554_hub
+    address: 0x20
+
+# ============================================================
+# RS485 / MODBUS RTU ZA NULITE FLM
+# A2 na Waveshare povezi na A na Nulite.
+# B2 na Waveshare povezi na B na Nulite.
+# ============================================================
 uart:
   id: nulite_uart
   tx_pin: GPIO17
@@ -42,64 +56,175 @@ uart:
   data_bits: 8
   parity: NONE
   stop_bits: 1
-  rx_buffer_size: 256
-
-  # Začasno za preverjanje komunikacije v ESPHome dnevniku.
-  # Po uspešnem preizkusu lahko blok debug odstraniva.
-  debug:
-    direction: BOTH
-    after:
-      timeout: 100ms
 
 modbus:
   id: nulite_modbus
   uart_id: nulite_uart
-  role: client
-  send_wait_time: 1500ms
+  send_wait_time: 250ms
   turnaround_time: 200ms
+
+# Notranje stanje povezave je definirano pred prvo uporabo.
+globals:
+  - id: nulite_rs485_online
+    type: bool
+    restore_value: false
+    initial_value: "false"
 
 modbus_controller:
   - id: nulite_controller
     address: 0x01
     modbus_id: nulite_modbus
-    update_interval: 5s
-    max_cmd_retries: 2
-    offline_skip_updates: 1
-
+    update_interval: 10s
+    max_cmd_retries: 3
+    offline_skip_updates: 3
     on_online:
       then:
-        - binary_sensor.template.publish:
-            id: nulite_rs485_povezava
-            state: ON
-        - logger.log:
-            level: INFO
-            format: "Nulite RS485 Modbus povezava deluje"
-
+        - lambda: |-
+            id(nulite_rs485_online) = true;
     on_offline:
       then:
-        - binary_sensor.template.publish:
-            id: nulite_rs485_povezava
-            state: OFF
-        - logger.log:
-            level: WARN
-            format: "Nulite RS485 Modbus ne odgovarja"
+        - lambda: |-
+            id(nulite_rs485_online) = false;
 
-binary_sensor:
-  - platform: template
-    id: nulite_rs485_povezava
-    name: "Nulite RS485 povezava"
-    device_class: connectivity
-    entity_category: diagnostic
-
-sensor:
-  # C00 – register 200
+# ============================================================
+# PISANJE V FLM - SAMO UPORABNISKE NASTAVITVE P00-P05
+# ESPHome privzeto uporabi Modbus funkcijo 0x06 (write single register).
+# ============================================================
+select:
   - platform: modbus_controller
     modbus_controller_id: nulite_controller
-    id: nulite_zunanja_tuljava
-    name: "Nulite zunanja tuljava"
+    id: nulite_mode
+    name: "Nulite nastavljen nacin"
+    address: 1
+    value_type: U_WORD
+    optionsmap:
+      "Hlajenje": 0
+      "Ogrevanje": 1
+      "Sanitarna voda": 2
+      "Hlajenje + sanitarna voda": 3
+      "Ogrevanje + sanitarna voda": 4
+
+number:
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_heating_target_temperature
+    name: "Nulite ciljna temperatura ogrevanja"
+    address: 2
+    value_type: U_WORD
+    min_value: 10
+    max_value: 55
+    step: 1
+    multiply: 1
+    unit_of_measurement: "°C"
+    device_class: temperature
+    mode: box
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_cooling_target_temperature
+    name: "Nulite ciljna temperatura hlajenja"
+    address: 3
+    value_type: U_WORD
+    min_value: 10
+    max_value: 25
+    step: 1
+    multiply: 1
+    unit_of_measurement: "°C"
+    device_class: temperature
+    mode: box
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_domestic_hot_water_target_temperature
+    name: "Nulite ciljna temperatura DHW"
+    address: 4
+    value_type: U_WORD
+    min_value: 10
+    max_value: 60
+    step: 1
+    multiply: 1
+    unit_of_measurement: "°C"
+    device_class: temperature
+    mode: box
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_indoor_target_temperature
+    name: "Nulite ciljna temperatura prostora"
+    address: 5
+    value_type: U_WORD
+    min_value: 18
+    max_value: 35
+    step: 1
+    multiply: 1
+    unit_of_measurement: "°C"
+    device_class: temperature
+    mode: box
+
+# ============================================================
+# SENZORJI FLM
+# reuse_previous_range: false zacne nov blok. Vsak blok ima najvec 8 registrov.
+# ============================================================
+sensor:
+  # Napake: registri 140-145, skupaj 96 bitov; FLM uporablja E1-E51.
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_fault_register_140
+    address: 140
+    register_type: holding
+    value_type: U_WORD
+    reuse_previous_range: false
+    internal: true
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_fault_register_141
+    address: 141
+    register_type: holding
+    value_type: U_WORD
+    internal: true
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_fault_register_142
+    address: 142
+    register_type: holding
+    value_type: U_WORD
+    internal: true
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_fault_register_143
+    address: 143
+    register_type: holding
+    value_type: U_WORD
+    internal: true
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_fault_register_144
+    address: 144
+    register_type: holding
+    value_type: U_WORD
+    internal: true
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_fault_register_145
+    address: 145
+    register_type: holding
+    value_type: U_WORD
+    internal: true
+
+  # C00-C07, registri 200-207.
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_external_coil_temperature
+    name: "Nulite temperatura zunanje tuljave"
     address: 200
     register_type: holding
     value_type: S_WORD
+    reuse_previous_range: false
     unit_of_measurement: "°C"
     device_class: temperature
     state_class: measurement
@@ -107,11 +232,10 @@ sensor:
     filters:
       - multiply: 0.5
 
-  # C01 – register 201
   - platform: modbus_controller
     modbus_controller_id: nulite_controller
-    id: nulite_izpusni_plin
-    name: "Nulite temperatura izpušnega plina"
+    id: nulite_exhaust_gas_temperature
+    name: "Nulite temperatura izpusnega plina"
     address: 201
     register_type: holding
     value_type: S_WORD
@@ -122,10 +246,9 @@ sensor:
     filters:
       - multiply: 0.5
 
-  # C02 – register 202
   - platform: modbus_controller
     modbus_controller_id: nulite_controller
-    id: nulite_zunanja_temperatura
+    id: nulite_ambient_temperature
     name: "Nulite zunanja temperatura"
     address: 202
     register_type: holding
@@ -137,19 +260,13 @@ sensor:
     filters:
       - multiply: 0.5
 
-  # C09 – register 209
   - platform: modbus_controller
     modbus_controller_id: nulite_controller
-    id: nulite_dhw_temperatura
-    name: "Nulite DHW temperatura"
-    address: 209
+    id: nulite_return_gas_temperature
+    name: "Nulite temperatura povratnega plina"
+    address: 203
     register_type: holding
     value_type: S_WORD
-
-    # Nulite dovoljuje največ 8 registrov v enem branju.
-    # Zato register 209 začnemo kot ločeno Modbus zahtevo.
-    force_new_range: true
-
     unit_of_measurement: "°C"
     device_class: temperature
     state_class: measurement
@@ -157,79 +274,962 @@ sensor:
     filters:
       - multiply: 0.5
 
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_evi_inlet_temperature
+    name: "Nulite temperatura EVI vhoda"
+    address: 204
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.5
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_evi_outlet_temperature
+    name: "Nulite temperatura EVI izhoda"
+    address: 205
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.5
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_internal_coil_temperature
+    name: "Nulite temperatura notranje tuljave"
+    address: 206
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.5
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_inlet_temperature
+    name: "Nulite temperatura vode na vhodu"
+    address: 207
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.5
+
+  # C08-C15, registri 208-215.
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_water_temperature
+    name: "Nulite temperatura vode na izhodu"
+    address: 208
+    register_type: holding
+    value_type: S_WORD
+    reuse_previous_range: false
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.5
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_domestic_hot_water_temperature
+    name: "Nulite DHW temperatura"
+    address: 209
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.5
+    on_value:
+      then:
+        - lambda: |-
+            id(nulite_rs485_online) = true;
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_hot_water_pipe_temperature
+    name: "Nulite temperatura DHW cevi"
+    address: 210
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.5
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_room_temperature
+    name: "Nulite sobna temperatura"
+    address: 211
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.5
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_solar_temperature
+    name: "Nulite solarna temperatura"
+    address: 212
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.5
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_outer_water_flow_rate
+    name: "Nulite zunanji pretok vode"
+    address: 213
+    register_type: holding
+    value_type: U_WORD
+    unit_of_measurement: "L/min"
+    state_class: measurement
+    accuracy_decimals: 0
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_inner_water_flow_rate
+    name: "Nulite notranji pretok vode"
+    address: 214
+    register_type: holding
+    value_type: U_WORD
+    unit_of_measurement: "L/min"
+    state_class: measurement
+    accuracy_decimals: 0
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_actual_overheat_degree_main_expansion_valve
+    name: "Nulite pregretje glavnega ventila"
+    address: 215
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.5
+
+  # C16-C23, registri 216-223.
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_actual_overheat_degree_injection_enthalpy_valve
+    name: "Nulite pregretje EVI ventila"
+    address: 216
+    register_type: holding
+    value_type: S_WORD
+    reuse_previous_range: false
+    unit_of_measurement: "°C"
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.5
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_high_pressure
+    name: "Nulite visok tlak"
+    address: 217
+    register_type: holding
+    value_type: U_WORD
+    unit_of_measurement: "MPa"
+    device_class: pressure
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.1
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_low_pressure
+    name: "Nulite nizek tlak"
+    address: 218
+    register_type: holding
+    value_type: U_WORD
+    unit_of_measurement: "MPa"
+    device_class: pressure
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.1
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_high_pressure_switch_status_raw
+    address: 219
+    register_type: holding
+    value_type: U_WORD
+    internal: true
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_low_pressure_switch_status_raw
+    address: 220
+    register_type: holding
+    value_type: U_WORD
+    internal: true
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_temperature_control_switch_status_raw
+    address: 221
+    register_type: holding
+    value_type: U_WORD
+    internal: true
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_internal_water_flow_switch_status_raw
+    address: 222
+    register_type: holding
+    value_type: U_WORD
+    internal: true
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_outer_water_flow_switch_status_raw
+    address: 223
+    register_type: holding
+    value_type: U_WORD
+    internal: true
+
+  # C24-C31, registri 224-231.
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_cooling_switch_status_raw
+    address: 224
+    register_type: holding
+    value_type: U_WORD
+    reuse_previous_range: false
+    internal: true
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_heating_switch_status_raw
+    address: 225
+    register_type: holding
+    value_type: U_WORD
+    internal: true
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_phase_sequence_state_raw
+    address: 226
+    register_type: holding
+    value_type: U_WORD
+    internal: true
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_defrost_state_raw
+    address: 227
+    register_type: holding
+    value_type: U_WORD
+    internal: true
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_sterilize_state_raw
+    address: 228
+    register_type: holding
+    value_type: U_WORD
+    internal: true
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_antifreeze_state_raw
+    address: 229
+    register_type: holding
+    value_type: U_WORD
+    internal: true
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_compressor
+    name: "Nulite frekvenca kompresorja"
+    address: 230
+    register_type: holding
+    value_type: U_WORD
+    unit_of_measurement: "Hz"
+    state_class: measurement
+    accuracy_decimals: 0
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_outdoor_fan1
+    name: "Nulite hitrost ventilatorja 1"
+    address: 231
+    register_type: holding
+    value_type: U_WORD
+    state_class: measurement
+    accuracy_decimals: 0
+
+  # C32-C39, registri 232-239.
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_outdoor_fan2
+    name: "Nulite hitrost ventilatorja 2"
+    address: 232
+    register_type: holding
+    value_type: U_WORD
+    reuse_previous_range: false
+    state_class: measurement
+    accuracy_decimals: 0
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_water_pump1_state_raw
+    address: 233
+    register_type: holding
+    value_type: U_WORD
+    internal: true
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_water_pump2_state_raw
+    address: 234
+    register_type: holding
+    value_type: U_WORD
+    internal: true
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_water_pump3_state_raw
+    address: 235
+    register_type: holding
+    value_type: U_WORD
+    internal: true
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_water_pump4_state_raw
+    address: 236
+    register_type: holding
+    value_type: U_WORD
+    internal: true
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_water_pump5_state_raw
+    address: 237
+    register_type: holding
+    value_type: U_WORD
+    internal: true
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_bypass_valve_raw
+    address: 238
+    register_type: holding
+    value_type: U_WORD
+    internal: true
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_evi_electromagnetic_valve_raw
+    address: 239
+    register_type: holding
+    value_type: U_WORD
+    internal: true
+
+  # C40-C47, registri 240-247.
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_four_way_valve_status_raw
+    address: 240
+    register_type: holding
+    value_type: U_WORD
+    reuse_previous_range: false
+    internal: true
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_air_conditioner_electric_heating_status_raw
+    address: 241
+    register_type: holding
+    value_type: U_WORD
+    internal: true
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_domestic_hot_water_electric_heating_status_raw
+    address: 242
+    register_type: holding
+    value_type: U_WORD
+    internal: true
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_crankshaft_heater_status_raw
+    address: 243
+    register_type: holding
+    value_type: U_WORD
+    internal: true
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_three_way_valve_1_state_raw
+    address: 244
+    register_type: holding
+    value_type: U_WORD
+    internal: true
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_three_way_valve_2_state_raw
+    address: 245
+    register_type: holding
+    value_type: U_WORD
+    internal: true
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_three_way_valve_3_state_raw
+    address: 246
+    register_type: holding
+    value_type: U_WORD
+    internal: true
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_main_expansion_valve_opening
+    name: "Nulite odprtje glavnega ekspanzijskega ventila"
+    address: 247
+    register_type: holding
+    value_type: U_WORD
+    state_class: measurement
+    accuracy_decimals: 0
+
+  # C48-C55, registri 248-255.
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_enthalpy_injection_expansion_valve_opening
+    name: "Nulite odprtje EVI ekspanzijskega ventila"
+    address: 248
+    register_type: holding
+    value_type: U_WORD
+    reuse_previous_range: false
+    state_class: measurement
+    accuracy_decimals: 0
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_compressor_start_and_stop_times
+    name: "Nulite stevilo zagonov kompresorja"
+    address: 249
+    register_type: holding
+    value_type: U_WORD
+    state_class: total_increasing
+    accuracy_decimals: 0
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_compressor_running_time
+    name: "Nulite cas delovanja kompresorja"
+    address: 250
+    register_type: holding
+    value_type: U_WORD
+    unit_of_measurement: "h"
+    device_class: duration
+    state_class: total_increasing
+    accuracy_decimals: 0
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_current_working_mode_raw
+    address: 251
+    register_type: holding
+    value_type: U_WORD
+    internal: true
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_total_defrosting_times
+    name: "Nulite skupno stevilo odtaljevanj"
+    address: 252
+    register_type: holding
+    value_type: U_WORD
+    state_class: total_increasing
+    accuracy_decimals: 0
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_compressor_target_frequency
+    name: "Nulite ciljna frekvenca kompresorja"
+    address: 253
+    register_type: holding
+    value_type: U_WORD
+    unit_of_measurement: "Hz"
+    state_class: measurement
+    accuracy_decimals: 0
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_compressor_input_current
+    name: "Nulite tok kompresorja"
+    address: 254
+    register_type: holding
+    value_type: U_WORD
+    unit_of_measurement: "A"
+    device_class: current
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.1
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_outdoor_unit_module_temp
+    name: "Nulite temperatura zunanjega modula"
+    address: 255
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.5
+
+  # C56-C60, registri 256-260.
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_inverter_running_code1
+    name: "Nulite inverter koda 1"
+    address: 256
+    register_type: holding
+    value_type: U_WORD
+    reuse_previous_range: false
+    entity_category: diagnostic
+    accuracy_decimals: 0
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_inverter_running_code2
+    name: "Nulite inverter koda 2"
+    address: 257
+    register_type: holding
+    value_type: U_WORD
+    entity_category: diagnostic
+    accuracy_decimals: 0
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_inverter_running_code3
+    name: "Nulite inverter koda 3"
+    address: 258
+    register_type: holding
+    value_type: U_WORD
+    entity_category: diagnostic
+    accuracy_decimals: 0
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_compressor_error_codes
+    name: "Nulite koda napake kompresorja"
+    address: 259
+    register_type: holding
+    value_type: U_WORD
+    entity_category: diagnostic
+    accuracy_decimals: 0
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_ipm_fan_raw
+    address: 260
+    register_type: holding
+    value_type: U_WORD
+    internal: true
+
+  # C64-C66, registri 264-266.
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_main_board_program_version
+    name: "Nulite verzija glavne plosce"
+    address: 264
+    register_type: holding
+    value_type: U_WORD
+    reuse_previous_range: false
+    entity_category: diagnostic
+    accuracy_decimals: 0
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_driver_module_program_version
+    name: "Nulite verzija pogonskega modula"
+    address: 265
+    register_type: holding
+    value_type: U_WORD
+    entity_category: diagnostic
+    accuracy_decimals: 0
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_chassis_electric_heating_status_raw
+    address: 266
+    register_type: holding
+    value_type: U_WORD
+    internal: true
 
 # ============================================================
-# INTERNI I2C BUS PLOŠČE – RELEJI
+# BINARNA STANJA IN RS485 POVEZAVA
 # ============================================================
+binary_sensor:
+  - platform: template
+    id: nulite_rs485_connection
+    name: "Nulite RS485 povezava"
+    device_class: connectivity
+    entity_category: diagnostic
+    lambda: |-
+      return id(nulite_rs485_online);
 
-i2c:
-  sda: GPIO42
-  scl: GPIO41
-  scan: true
-  id: bus_i2c
+  - platform: template
+    id: nulite_active_fault
+    name: "Nulite aktivna napaka"
+    device_class: problem
+    lambda: |-
+      if (!id(nulite_fault_register_140).has_state()) return {};
+      uint16_t f = (uint16_t) id(nulite_fault_register_140).state |
+                   (uint16_t) id(nulite_fault_register_141).state |
+                   (uint16_t) id(nulite_fault_register_142).state |
+                   (uint16_t) id(nulite_fault_register_143).state |
+                   (uint16_t) id(nulite_fault_register_144).state |
+                   (uint16_t) id(nulite_fault_register_145).state;
+      return f != 0;
 
-pca9554:
-  - id: tca9554_hub
-    address: 0x20
+  - platform: template
+    id: nulite_high_pressure_switch_status
+    name: "Nulite visokotlacno stikalo"
+    lambda: |-
+      if (!id(nulite_high_pressure_switch_status_raw).has_state()) return {};
+      return id(nulite_high_pressure_switch_status_raw).state != 0;
 
+  - platform: template
+    id: nulite_low_pressure_switch_status
+    name: "Nulite nizkotlacno stikalo"
+    lambda: |-
+      if (!id(nulite_low_pressure_switch_status_raw).has_state()) return {};
+      return id(nulite_low_pressure_switch_status_raw).state != 0;
+
+  - platform: template
+    id: nulite_temperature_control_switch_status
+    name: "Nulite temperaturno stikalo"
+    lambda: |-
+      if (!id(nulite_temperature_control_switch_status_raw).has_state()) return {};
+      return id(nulite_temperature_control_switch_status_raw).state != 0;
+
+  - platform: template
+    id: nulite_internal_water_flow_switch_status
+    name: "Nulite notranje pretocno stikalo"
+    lambda: |-
+      if (!id(nulite_internal_water_flow_switch_status_raw).has_state()) return {};
+      return id(nulite_internal_water_flow_switch_status_raw).state != 0;
+
+  - platform: template
+    id: nulite_outer_water_flow_switch_status
+    name: "Nulite zunanje pretocno stikalo"
+    lambda: |-
+      if (!id(nulite_outer_water_flow_switch_status_raw).has_state()) return {};
+      return id(nulite_outer_water_flow_switch_status_raw).state != 0;
+
+  - platform: template
+    id: nulite_cooling_switch_status
+    name: "Nulite zahteva hlajenje"
+    lambda: |-
+      if (!id(nulite_cooling_switch_status_raw).has_state()) return {};
+      return id(nulite_cooling_switch_status_raw).state != 0;
+
+  - platform: template
+    id: nulite_heating_switch_status
+    name: "Nulite zahteva ogrevanje"
+    lambda: |-
+      if (!id(nulite_heating_switch_status_raw).has_state()) return {};
+      return id(nulite_heating_switch_status_raw).state != 0;
+
+  - platform: template
+    id: nulite_phase_sequence_state
+    name: "Nulite pravilno zaporedje faz"
+    lambda: |-
+      if (!id(nulite_phase_sequence_state_raw).has_state()) return {};
+      return id(nulite_phase_sequence_state_raw).state != 0;
+
+  - platform: template
+    id: nulite_defrost_state
+    name: "Nulite odtaljevanje"
+    lambda: |-
+      if (!id(nulite_defrost_state_raw).has_state()) return {};
+      return id(nulite_defrost_state_raw).state != 0;
+
+  - platform: template
+    id: nulite_sterilize_state
+    name: "Nulite sterilizacija"
+    lambda: |-
+      if (!id(nulite_sterilize_state_raw).has_state()) return {};
+      return id(nulite_sterilize_state_raw).state != 0;
+
+  - platform: template
+    id: nulite_antifreeze_state
+    name: "Nulite protizmrzovalna zascita"
+    lambda: |-
+      if (!id(nulite_antifreeze_state_raw).has_state()) return {};
+      return id(nulite_antifreeze_state_raw).state != 0;
+
+  - platform: template
+    id: nulite_water_pump1_state
+    name: "Nulite crpalka 1"
+    lambda: |-
+      if (!id(nulite_water_pump1_state_raw).has_state()) return {};
+      return id(nulite_water_pump1_state_raw).state != 0;
+
+  - platform: template
+    id: nulite_water_pump2_state
+    name: "Nulite crpalka 2"
+    lambda: |-
+      if (!id(nulite_water_pump2_state_raw).has_state()) return {};
+      return id(nulite_water_pump2_state_raw).state != 0;
+
+  - platform: template
+    id: nulite_water_pump3_state
+    name: "Nulite crpalka 3"
+    lambda: |-
+      if (!id(nulite_water_pump3_state_raw).has_state()) return {};
+      return id(nulite_water_pump3_state_raw).state != 0;
+
+  - platform: template
+    id: nulite_water_pump4_state
+    name: "Nulite crpalka 4"
+    lambda: |-
+      if (!id(nulite_water_pump4_state_raw).has_state()) return {};
+      return id(nulite_water_pump4_state_raw).state != 0;
+
+  - platform: template
+    id: nulite_water_pump5_state
+    name: "Nulite crpalka 5"
+    lambda: |-
+      if (!id(nulite_water_pump5_state_raw).has_state()) return {};
+      return id(nulite_water_pump5_state_raw).state != 0;
+
+  - platform: template
+    id: nulite_bypass_valve
+    name: "Nulite obvodni ventil"
+    lambda: |-
+      if (!id(nulite_bypass_valve_raw).has_state()) return {};
+      return id(nulite_bypass_valve_raw).state != 0;
+
+  - platform: template
+    id: nulite_evi_electromagnetic_valve
+    name: "Nulite EVI elektromagnetni ventil"
+    lambda: |-
+      if (!id(nulite_evi_electromagnetic_valve_raw).has_state()) return {};
+      return id(nulite_evi_electromagnetic_valve_raw).state != 0;
+
+  - platform: template
+    id: nulite_four_way_valve_status
+    name: "Nulite stiripotni ventil"
+    lambda: |-
+      if (!id(nulite_four_way_valve_status_raw).has_state()) return {};
+      return id(nulite_four_way_valve_status_raw).state != 0;
+
+  - platform: template
+    id: nulite_air_conditioner_electric_heating_status
+    name: "Nulite elektricni grelec ogrevanja"
+    lambda: |-
+      if (!id(nulite_air_conditioner_electric_heating_status_raw).has_state()) return {};
+      return id(nulite_air_conditioner_electric_heating_status_raw).state != 0;
+
+  - platform: template
+    id: nulite_domestic_hot_water_electric_heating_status
+    name: "Nulite elektricni grelec DHW"
+    lambda: |-
+      if (!id(nulite_domestic_hot_water_electric_heating_status_raw).has_state()) return {};
+      return id(nulite_domestic_hot_water_electric_heating_status_raw).state != 0;
+
+  - platform: template
+    id: nulite_crankshaft_heater_status
+    name: "Nulite grelec ohisja kompresorja"
+    lambda: |-
+      if (!id(nulite_crankshaft_heater_status_raw).has_state()) return {};
+      return id(nulite_crankshaft_heater_status_raw).state != 0;
+
+  - platform: template
+    id: nulite_three_way_valve_1_state
+    name: "Nulite tripotni ventil 1"
+    lambda: |-
+      if (!id(nulite_three_way_valve_1_state_raw).has_state()) return {};
+      return id(nulite_three_way_valve_1_state_raw).state != 0;
+
+  - platform: template
+    id: nulite_three_way_valve_2_state
+    name: "Nulite tripotni ventil 2"
+    lambda: |-
+      if (!id(nulite_three_way_valve_2_state_raw).has_state()) return {};
+      return id(nulite_three_way_valve_2_state_raw).state != 0;
+
+  - platform: template
+    id: nulite_three_way_valve_3_state
+    name: "Nulite tripotni ventil 3"
+    lambda: |-
+      if (!id(nulite_three_way_valve_3_state_raw).has_state()) return {};
+      return id(nulite_three_way_valve_3_state_raw).state != 0;
+
+  - platform: template
+    id: nulite_ipm_fan
+    name: "Nulite IPM ventilator"
+    lambda: |-
+      if (!id(nulite_ipm_fan_raw).has_state()) return {};
+      return id(nulite_ipm_fan_raw).state != 0;
+
+  - platform: template
+    id: nulite_chassis_electric_heating_status
+    name: "Nulite grelec sasije"
+    lambda: |-
+      if (!id(nulite_chassis_electric_heating_status_raw).has_state()) return {};
+      return id(nulite_chassis_electric_heating_status_raw).state != 0;
 
 # ============================================================
-# VSEH 8 RELEJEV
+# BESEDILNA STANJA
 # ============================================================
+text_sensor:
+  - platform: template
+    id: nulite_current_working_mode
+    name: "Nulite trenutni nacin delovanja"
+    update_interval: 10s
+    lambda: |-
+      if (!id(nulite_current_working_mode_raw).has_state()) return {"Ni podatka"};
+      int mode = (int) id(nulite_current_working_mode_raw).state;
+      if (mode == 0) return {"Hlajenje"};
+      if (mode == 1) return {"Ogrevanje"};
+      if (mode == 2) return {"Sanitarna voda"};
+      return {"Neznano (" + std::to_string(mode) + ")"};
 
+  - platform: template
+    id: nulite_active_fault_codes
+    name: "Nulite aktivne kode napak"
+    entity_category: diagnostic
+    update_interval: 10s
+    lambda: |-
+      if (!id(nulite_fault_register_140).has_state() ||
+          !id(nulite_fault_register_141).has_state() ||
+          !id(nulite_fault_register_142).has_state() ||
+          !id(nulite_fault_register_143).has_state() ||
+          !id(nulite_fault_register_144).has_state() ||
+          !id(nulite_fault_register_145).has_state()) return {"Ni podatka"};
+
+      uint16_t words[6] = {
+        (uint16_t) id(nulite_fault_register_140).state,
+        (uint16_t) id(nulite_fault_register_141).state,
+        (uint16_t) id(nulite_fault_register_142).state,
+        (uint16_t) id(nulite_fault_register_143).state,
+        (uint16_t) id(nulite_fault_register_144).state,
+        (uint16_t) id(nulite_fault_register_145).state
+      };
+
+      std::string result;
+      for (int i = 0; i < 51; i++) {
+        if ((words[i / 16] & (1U << (i % 16))) != 0) {
+          if (!result.empty()) result += ", ";
+          result += "E" + std::to_string(i + 1);
+        }
+      }
+      if (result.empty()) return {"Brez napake"};
+      return {result};
+
+# ============================================================
+# STIKALA: NULITE P00 IN VSEH 8 RELEJEV WAVESHARE
+# ============================================================
 switch:
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_on_off
+    name: "Nulite vklop"
+    address: 0
+    register_type: holding
+    bitmask: 0x0001
+    use_write_multiple: false
+
   - platform: gpio
     pin:
-      pca9554: tca9554_hub
+      pca9554: waveshare_pca9554_hub
       number: 0
       mode: OUTPUT
     name: "Rele 1 (vDHW)"
 
   - platform: gpio
     pin:
-      pca9554: tca9554_hub
+      pca9554: waveshare_pca9554_hub
       number: 1
       mode: OUTPUT
     name: "Rele 2 (Radiatorji)"
 
   - platform: gpio
     pin:
-      pca9554: tca9554_hub
+      pca9554: waveshare_pca9554_hub
       number: 2
       mode: OUTPUT
     name: "Rele 3 (Konvektorji)"
 
   - platform: gpio
     pin:
-      pca9554: tca9554_hub
+      pca9554: waveshare_pca9554_hub
       number: 3
       mode: OUTPUT
     name: "Rele 4 (Preklop HP/TG)"
 
   - platform: gpio
     pin:
-      pca9554: tca9554_hub
+      pca9554: waveshare_pca9554_hub
       number: 4
       mode: OUTPUT
     name: "Rele 5"
 
   - platform: gpio
     pin:
-      pca9554: tca9554_hub
+      pca9554: waveshare_pca9554_hub
       number: 6
       mode: OUTPUT
     name: "Rele 6"
 
   - platform: gpio
     pin:
-      pca9554: tca9554_hub
+      pca9554: waveshare_pca9554_hub
       number: 5
       mode: OUTPUT
     name: "Rele 7"
 
   - platform: gpio
     pin:
-      pca9554: tca9554_hub
+      pca9554: waveshare_pca9554_hub
       number: 7
       mode: OUTPUT
     name: "Rele 8"
