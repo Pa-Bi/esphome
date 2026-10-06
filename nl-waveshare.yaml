@@ -92,6 +92,9 @@ select:
 # P02-P05 - CILJNE TEMPERATURE
 # Funkcija 0x06, nato se P00-P05 ponovno preberejo vsaki 2 sekundi.
 # ============================================================
+# ============================================================
+# P02-P05 - CILJNE TEMPERATURE (Popravljeno z množenjem x10)
+# ============================================================
 number:
   - platform: modbus_controller
     modbus_controller_id: nulite_controller
@@ -100,16 +103,14 @@ number:
     address: 2
     register_type: holding
     value_type: S_WORD
-    use_write_multiple: false
+    use_write_multiple: false   # Če še vedno javlja napako, spremenite v true
+    multiply: 10                # 45 °C se bo pretvorilo v 450 za Modbus
     min_value: 10
     max_value: 55
     step: 1
     unit_of_measurement: "°C"
     device_class: temperature
     mode: box
-    write_lambda: |-
-      ESP_LOGI("nulite.write", "P02 Heating target temperature -> %.0f C", x);
-      return x;
 
   - platform: modbus_controller
     modbus_controller_id: nulite_controller
@@ -118,16 +119,14 @@ number:
     address: 3
     register_type: holding
     value_type: S_WORD
-    use_write_multiple: false
+    use_write_multiple: false   # Če še vedno javlja napako, spremenite v true
+    multiply: 10
     min_value: 10
     max_value: 25
     step: 1
     unit_of_measurement: "°C"
     device_class: temperature
     mode: box
-    write_lambda: |-
-      ESP_LOGI("nulite.write", "P03 Cooling target temperature -> %.0f C", x);
-      return x;
 
   - platform: modbus_controller
     modbus_controller_id: nulite_controller
@@ -136,16 +135,14 @@ number:
     address: 4
     register_type: holding
     value_type: S_WORD
-    use_write_multiple: false
+    use_write_multiple: false   # Če še vedno javlja napako, spremenite v true
+    multiply: 10
     min_value: 10
     max_value: 60
     step: 1
     unit_of_measurement: "°C"
     device_class: temperature
     mode: box
-    write_lambda: |-
-      ESP_LOGI("nulite.write", "P04 Domestic hot water target temperature -> %.0f C", x);
-      return x;
 
   - platform: modbus_controller
     modbus_controller_id: nulite_controller
@@ -154,16 +151,14 @@ number:
     address: 5
     register_type: holding
     value_type: S_WORD
-    use_write_multiple: false
+    use_write_multiple: false   # Če še vedno javlja napako, spremenite v true
+    multiply: 10
     min_value: 18
     max_value: 35
     step: 1
     unit_of_measurement: "°C"
     device_class: temperature
     mode: box
-    write_lambda: |-
-      ESP_LOGI("nulite.write", "P05 Indoor target temperature -> %.0f C", x);
-      return x;
 
 # ============================================================
 # INTERNI I2C VOD - samo za ohranjenih 8 relejev
