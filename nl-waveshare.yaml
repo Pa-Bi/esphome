@@ -56,6 +56,13 @@ uart:
   data_bits: 8
   parity: NONE
   stop_bits: 1
+  debug:
+    direction: BOTH
+    dummy_receiver: false
+    after:
+      timeout: 50ms
+    sequence:
+      - lambda: UARTDebug::log_hex(direction, bytes, ' ');
 
 modbus:
   id: nulite_modbus
