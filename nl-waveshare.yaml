@@ -110,56 +110,80 @@ number:
     id: nulite_heating_target_temperature
     name: "Nulite ciljna temperatura ogrevanja"
     address: 2
-    value_type: U_WORD
+    register_type: holding
+    value_type: S_WORD
+    reuse_previous_range: false
+    use_write_multiple: false
     min_value: 10
     max_value: 55
     step: 1
-    multiply: 1
     unit_of_measurement: "°C"
     device_class: temperature
     mode: box
+    write_lambda: |-
+      ESP_LOGI("nulite.write", "P02 Heating target temperature -> %.0f C", x);
+      item->write_single_register(2, (uint16_t) x);
+      return {};
 
   - platform: modbus_controller
     modbus_controller_id: nulite_controller
     id: nulite_cooling_target_temperature
     name: "Nulite ciljna temperatura hlajenja"
     address: 3
-    value_type: U_WORD
+    register_type: holding
+    value_type: S_WORD
+    reuse_previous_range: false
+    use_write_multiple: false
     min_value: 10
     max_value: 25
     step: 1
-    multiply: 1
     unit_of_measurement: "°C"
     device_class: temperature
     mode: box
+    write_lambda: |-
+      ESP_LOGI("nulite.write", "P03 Cooling target temperature -> %.0f C", x);
+      item->write_single_register(3, (uint16_t) x);
+      return {};
 
   - platform: modbus_controller
     modbus_controller_id: nulite_controller
     id: nulite_domestic_hot_water_target_temperature
     name: "Nulite ciljna temperatura DHW"
     address: 4
-    value_type: U_WORD
+    register_type: holding
+    value_type: S_WORD
+    reuse_previous_range: false
+    use_write_multiple: false
     min_value: 10
     max_value: 60
     step: 1
-    multiply: 1
     unit_of_measurement: "°C"
     device_class: temperature
     mode: box
+    write_lambda: |-
+      ESP_LOGI("nulite.write", "P04 Domestic hot water target temperature -> %.0f C", x);
+      item->write_single_register(4, (uint16_t) x);
+      return {};
 
   - platform: modbus_controller
     modbus_controller_id: nulite_controller
     id: nulite_indoor_target_temperature
     name: "Nulite ciljna temperatura prostora"
     address: 5
-    value_type: U_WORD
+    register_type: holding
+    value_type: S_WORD
+    reuse_previous_range: false
+    use_write_multiple: false
     min_value: 18
     max_value: 35
     step: 1
-    multiply: 1
     unit_of_measurement: "°C"
     device_class: temperature
     mode: box
+    write_lambda: |-
+      ESP_LOGI("nulite.write", "P05 Indoor target temperature -> %.0f C", x);
+      item->write_single_register(5, (uint16_t) x);
+      return {};
 
 # ============================================================
 # SENZORJI FLM
@@ -916,7 +940,7 @@ binary_sensor:
 
   - platform: template
     id: nulite_active_fault
-    name: "Nulite aktivna napaka"
+    name: "Nulite diagnostika"
     device_class: problem
     lambda: |-
       if (!id(nulite_fault_register_140).has_state()) return {};
@@ -1121,6 +1145,28 @@ binary_sensor:
 # BESEDILNA STANJA
 # ============================================================
 text_sensor:
+  - platform: template
+    id: nulite_fault_status
+    name: "Nulite stanje napake"
+    entity_category: diagnostic
+    update_interval: 10s
+    lambda: |-
+      if (!id(nulite_fault_register_140).has_state() ||
+          !id(nulite_fault_register_141).has_state() ||
+          !id(nulite_fault_register_142).has_state() ||
+          !id(nulite_fault_register_143).has_state() ||
+          !id(nulite_fault_register_144).has_state() ||
+          !id(nulite_fault_register_145).has_state()) return {"Ni podatka"};
+
+      uint16_t faults = (uint16_t) id(nulite_fault_register_140).state |
+                        (uint16_t) id(nulite_fault_register_141).state |
+                        (uint16_t) id(nulite_fault_register_142).state |
+                        (uint16_t) id(nulite_fault_register_143).state |
+                        (uint16_t) id(nulite_fault_register_144).state |
+                        (uint16_t) id(nulite_fault_register_145).state;
+      if (faults != 0) return {"Napaka"};
+      return {"Brez"};
+
   - platform: template
     id: nulite_current_working_mode
     name: "Nulite trenutni nacin delovanja"
