@@ -86,13 +86,21 @@ modbus_controller:
         - lambda: |-
             id(nulite_rs485_online) = false;
 
+  # Hiter krmilnik samo za P00-P05. Vseh 6 registrov prebere v enem bloku.
+  - id: nulite_settings_controller
+    address: 0x01
+    modbus_id: nulite_modbus
+    update_interval: 3s
+    max_cmd_retries: 1
+    offline_skip_updates: 0
+
 # ============================================================
 # PISANJE V FLM - SAMO UPORABNISKE NASTAVITVE P00-P05
 # ESPHome privzeto uporabi Modbus funkcijo 0x06 (write single register).
 # ============================================================
 select:
   - platform: modbus_controller
-    modbus_controller_id: nulite_controller
+    modbus_controller_id: nulite_settings_controller
     id: nulite_mode
     name: "NL nastavljen nacin"
     address: 1
@@ -106,13 +114,12 @@ select:
 
 number:
   - platform: modbus_controller
-    modbus_controller_id: nulite_controller
+    modbus_controller_id: nulite_settings_controller
     id: nulite_heating_target_temperature
     name: "NL Ct ogrevanje"
     address: 2
     register_type: holding
     value_type: S_WORD
-    reuse_previous_range: false
     use_write_multiple: false
     min_value: 10
     max_value: 55
@@ -123,16 +130,16 @@ number:
     write_lambda: |-
       ESP_LOGI("nulite.write", "P02 Heating target temperature -> %.0f C", x);
       item->write_single_register(2, (uint16_t) x);
+      id(nulite_settings_controller)->update();
       return {};
 
   - platform: modbus_controller
-    modbus_controller_id: nulite_controller
+    modbus_controller_id: nulite_settings_controller
     id: nulite_cooling_target_temperature
     name: "NL Ct hlajenje"
     address: 3
     register_type: holding
     value_type: S_WORD
-    reuse_previous_range: false
     use_write_multiple: false
     min_value: 10
     max_value: 25
@@ -143,16 +150,16 @@ number:
     write_lambda: |-
       ESP_LOGI("nulite.write", "P03 Cooling target temperature -> %.0f C", x);
       item->write_single_register(3, (uint16_t) x);
+      id(nulite_settings_controller)->update();
       return {};
 
   - platform: modbus_controller
-    modbus_controller_id: nulite_controller
+    modbus_controller_id: nulite_settings_controller
     id: nulite_domestic_hot_water_target_temperature
     name: "NL Ct DHW"
     address: 4
     register_type: holding
     value_type: S_WORD
-    reuse_previous_range: false
     use_write_multiple: false
     min_value: 10
     max_value: 60
@@ -163,16 +170,16 @@ number:
     write_lambda: |-
       ESP_LOGI("nulite.write", "P04 Domestic hot water target temperature -> %.0f C", x);
       item->write_single_register(4, (uint16_t) x);
+      id(nulite_settings_controller)->update();
       return {};
 
   - platform: modbus_controller
-    modbus_controller_id: nulite_controller
+    modbus_controller_id: nulite_settings_controller
     id: nulite_indoor_target_temperature
     name: "NL Ct prostor"
     address: 5
     register_type: holding
     value_type: S_WORD
-    reuse_previous_range: false
     use_write_multiple: false
     min_value: 18
     max_value: 35
@@ -183,6 +190,7 @@ number:
     write_lambda: |-
       ESP_LOGI("nulite.write", "P05 Indoor target temperature -> %.0f C", x);
       item->write_single_register(5, (uint16_t) x);
+      id(nulite_settings_controller)->update();
       return {};
 
 # ============================================================
@@ -1216,7 +1224,7 @@ text_sensor:
 # ============================================================
 switch:
   - platform: modbus_controller
-    modbus_controller_id: nulite_controller
+    modbus_controller_id: nulite_settings_controller
     id: nulite_on_off
     name: "NL vklop"
     address: 0
