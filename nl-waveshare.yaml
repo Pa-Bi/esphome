@@ -100,7 +100,7 @@ number:
     modbus_controller_id: nulite_controller
     id: nulite_heating_target_temperature
     name: "NL Ct ogrevanje"
-    address: 2
+    address: 102
     register_type: holding
     value_type: S_WORD
     use_write_multiple: false  
