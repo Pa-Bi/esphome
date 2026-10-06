@@ -27,25 +27,156 @@ wifi:
 
 captive_portal:
 
-# Config za interni I2C bus plošče (za releje)
+# ============================================================
+# NULITE RS485 MODBUS – PREIZKUS POVEZAVE
+# Nulite A2 -> Waveshare A
+# Nulite B2 -> Waveshare B
+# 9600 baud, 8N1, Modbus naslov 1
+# ============================================================
+
+uart:
+  id: nulite_uart
+  tx_pin: GPIO17
+  rx_pin: GPIO18
+  baud_rate: 9600
+  data_bits: 8
+  parity: NONE
+  stop_bits: 1
+  rx_buffer_size: 256
+
+  # Začasno za preverjanje komunikacije v ESPHome dnevniku.
+  # Po uspešnem preizkusu lahko blok debug odstraniva.
+  debug:
+    direction: BOTH
+    after:
+      timeout: 100ms
+
+modbus:
+  id: nulite_modbus
+  uart_id: nulite_uart
+  role: client
+  send_wait_time: 1500ms
+  turnaround_time: 200ms
+
+modbus_controller:
+  - id: nulite_controller
+    address: 0x01
+    modbus_id: nulite_modbus
+    update_interval: 5s
+    max_cmd_retries: 2
+    offline_skip_updates: 1
+
+    on_online:
+      then:
+        - binary_sensor.template.publish:
+            id: nulite_rs485_povezava
+            state: ON
+        - logger.log:
+            level: INFO
+            format: "Nulite RS485 Modbus povezava deluje"
+
+    on_offline:
+      then:
+        - binary_sensor.template.publish:
+            id: nulite_rs485_povezava
+            state: OFF
+        - logger.log:
+            level: WARN
+            format: "Nulite RS485 Modbus ne odgovarja"
+
+binary_sensor:
+  - platform: template
+    id: nulite_rs485_povezava
+    name: "Nulite RS485 povezava"
+    device_class: connectivity
+    entity_category: diagnostic
+
+sensor:
+  # C00 – register 200
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_zunanja_tuljava
+    name: "Nulite zunanja tuljava"
+    address: 200
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.5
+
+  # C01 – register 201
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_izpusni_plin
+    name: "Nulite temperatura izpušnega plina"
+    address: 201
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.5
+
+  # C02 – register 202
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_zunanja_temperatura
+    name: "Nulite zunanja temperatura"
+    address: 202
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.5
+
+  # C09 – register 209
+  - platform: modbus_controller
+    modbus_controller_id: nulite_controller
+    id: nulite_dhw_temperatura
+    name: "Nulite DHW temperatura"
+    address: 209
+    register_type: holding
+    value_type: S_WORD
+
+    # Nulite dovoljuje največ 8 registrov v enem branju.
+    # Zato register 209 začnemo kot ločeno Modbus zahtevo.
+    force_new_range: true
+
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.5
+
+
+# ============================================================
+# INTERNI I2C BUS PLOŠČE – RELEJI
+# ============================================================
+
 i2c:
   sda: GPIO42
   scl: GPIO41
   scan: true
   id: bus_i2c
 
-# Aktivacija vgrajenega IO čipa TCA9554
-# ============================================================
-# Aktivacija vgrajenega IO čipa (Uporabimo uradni pca9554 gonilnik)
-# ============================================================
 pca9554:
   - id: tca9554_hub
     address: 0x20
 
 
 # ============================================================
-# VSEH 8 RELEJEV (Povezani preko pca9554 razširjevalnika)
+# VSEH 8 RELEJEV
 # ============================================================
+
 switch:
   - platform: gpio
     pin:
@@ -85,14 +216,14 @@ switch:
   - platform: gpio
     pin:
       pca9554: tca9554_hub
-      number: 6  # Pozor: Strojni vrstni red na tej Waveshare plošči za Rele 6 uporablja pin 6
+      number: 6
       mode: OUTPUT
     name: "Rele 6"
 
   - platform: gpio
     pin:
       pca9554: tca9554_hub
-      number: 5  # Pozor: Strojni vrstni red na tej Waveshare plošči za Rele 7 uporablja pin 5
+      number: 5
       mode: OUTPUT
     name: "Rele 7"
 
