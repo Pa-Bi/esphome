@@ -103,8 +103,7 @@ number:
     address: 2
     register_type: holding
     value_type: S_WORD
-    use_write_multiple: false   # Če še vedno javlja napako, spremenite v true
-    multiply: 10                # 45 °C se bo pretvorilo v 450 za Modbus
+    use_write_multiple: true   # Če še vedno javlja napako, spremenite v true
     min_value: 10
     max_value: 55
     step: 1
@@ -119,8 +118,7 @@ number:
     address: 3
     register_type: holding
     value_type: S_WORD
-    use_write_multiple: false   # Če še vedno javlja napako, spremenite v true
-    multiply: 10
+    use_write_multiple: true   # Če še vedno javlja napako, spremenite v true
     min_value: 10
     max_value: 25
     step: 1
@@ -135,8 +133,7 @@ number:
     address: 4
     register_type: holding
     value_type: S_WORD
-    use_write_multiple: false   # Če še vedno javlja napako, spremenite v true
-    multiply: 10
+    use_write_multiple: true   # Če še vedno javlja napako, spremenite v true
     min_value: 10
     max_value: 60
     step: 1
@@ -151,8 +148,7 @@ number:
     address: 5
     register_type: holding
     value_type: S_WORD
-    use_write_multiple: false   # Če še vedno javlja napako, spremenite v true
-    multiply: 10
+    use_write_multiple: true  # Če še vedno javlja napako, spremenite v true
     min_value: 18
     max_value: 35
     step: 1
