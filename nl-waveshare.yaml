@@ -77,6 +77,14 @@ modbus_controller:
     max_cmd_retries: 1
     offline_skip_updates: 1
 
+  # Napake so varnostno pomembne, zato jih preverjamo hitreje kot meritve.
+  - id: nulite_fault_controller
+    address: 0x01
+    modbus_id: nulite_modbus
+    update_interval: 5s
+    max_cmd_retries: 1
+    offline_skip_updates: 0
+
 # ============================================================
 # P01 - NACIN DELOVANJA
 # ============================================================
@@ -167,6 +175,57 @@ number:
 # Dva bralna bloka: 200-207 in 208-212.
 # ============================================================
 sensor:
+  # Registri 140-145 vsebujejo bite napak E1-E51.
+  # Surove besede ostanejo interne; v HA objavimo stanje in kode spodaj.
+  - platform: modbus_controller
+    modbus_controller_id: nulite_fault_controller
+    id: nulite_fault_register_140
+    address: 140
+    register_type: holding
+    value_type: U_WORD
+    reuse_previous_range: false
+    internal: true
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_fault_controller
+    id: nulite_fault_register_141
+    address: 141
+    register_type: holding
+    value_type: U_WORD
+    internal: true
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_fault_controller
+    id: nulite_fault_register_142
+    address: 142
+    register_type: holding
+    value_type: U_WORD
+    internal: true
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_fault_controller
+    id: nulite_fault_register_143
+    address: 143
+    register_type: holding
+    value_type: U_WORD
+    internal: true
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_fault_controller
+    id: nulite_fault_register_144
+    address: 144
+    register_type: holding
+    value_type: U_WORD
+    internal: true
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_fault_controller
+    id: nulite_fault_register_145
+    address: 145
+    register_type: holding
+    value_type: U_WORD
+    internal: true
+
   - platform: modbus_controller
     modbus_controller_id: nulite_status_controller
     id: nulite_external_coil_temperature
@@ -356,6 +415,26 @@ sensor:
 # Neposredni binary_sensor zmanjsa stevilo notranjih predlog.
 # ============================================================
 binary_sensor:
+  - platform: template
+    id: nulite_active_fault
+    name: "NL aktivna napaka"
+    device_class: problem
+    lambda: |-
+      if (!id(nulite_fault_register_140).has_state() ||
+          !id(nulite_fault_register_141).has_state() ||
+          !id(nulite_fault_register_142).has_state() ||
+          !id(nulite_fault_register_143).has_state() ||
+          !id(nulite_fault_register_144).has_state() ||
+          !id(nulite_fault_register_145).has_state()) return {};
+
+      uint16_t faults = (uint16_t) id(nulite_fault_register_140).state |
+                        (uint16_t) id(nulite_fault_register_141).state |
+                        (uint16_t) id(nulite_fault_register_142).state |
+                        (uint16_t) id(nulite_fault_register_143).state |
+                        (uint16_t) id(nulite_fault_register_144).state |
+                        (uint16_t) id(nulite_fault_register_145).state;
+      return faults != 0;
+
   - platform: modbus_controller
     modbus_controller_id: nulite_status_controller
     id: nulite_water_pump_1_output
@@ -396,6 +475,62 @@ binary_sensor:
     address: 237
     register_type: holding
     bitmask: 0x0001
+
+# ============================================================
+# NAPAKE - BERLJIV PRIKAZ ZA HOME ASSISTANT
+# ============================================================
+text_sensor:
+  - platform: template
+    id: nulite_fault_status
+    name: "NL stanje napake"
+    update_interval: 5s
+    lambda: |-
+      if (!id(nulite_fault_register_140).has_state() ||
+          !id(nulite_fault_register_141).has_state() ||
+          !id(nulite_fault_register_142).has_state() ||
+          !id(nulite_fault_register_143).has_state() ||
+          !id(nulite_fault_register_144).has_state() ||
+          !id(nulite_fault_register_145).has_state()) return {"Ni podatka"};
+
+      uint16_t faults = (uint16_t) id(nulite_fault_register_140).state |
+                        (uint16_t) id(nulite_fault_register_141).state |
+                        (uint16_t) id(nulite_fault_register_142).state |
+                        (uint16_t) id(nulite_fault_register_143).state |
+                        (uint16_t) id(nulite_fault_register_144).state |
+                        (uint16_t) id(nulite_fault_register_145).state;
+      if (faults != 0) return {"Napaka"};
+      return {"Brez"};
+
+  - platform: template
+    id: nulite_active_fault_codes
+    name: "NL kode napak"
+    update_interval: 5s
+    lambda: |-
+      if (!id(nulite_fault_register_140).has_state() ||
+          !id(nulite_fault_register_141).has_state() ||
+          !id(nulite_fault_register_142).has_state() ||
+          !id(nulite_fault_register_143).has_state() ||
+          !id(nulite_fault_register_144).has_state() ||
+          !id(nulite_fault_register_145).has_state()) return {"Ni podatka"};
+
+      uint16_t words[6] = {
+        (uint16_t) id(nulite_fault_register_140).state,
+        (uint16_t) id(nulite_fault_register_141).state,
+        (uint16_t) id(nulite_fault_register_142).state,
+        (uint16_t) id(nulite_fault_register_143).state,
+        (uint16_t) id(nulite_fault_register_144).state,
+        (uint16_t) id(nulite_fault_register_145).state
+      };
+
+      std::string result;
+      for (int i = 0; i < 51; i++) {
+        if ((words[i / 16] & (1U << (i % 16))) != 0) {
+          if (!result.empty()) result += ", ";
+          result += "E" + std::to_string(i + 1);
+        }
+      }
+      if (result.empty()) return {"Brez"};
+      return {result};
 
 # ============================================================
 # INTERNI I2C VOD - samo za ohranjenih 8 relejev
