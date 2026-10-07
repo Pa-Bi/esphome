@@ -93,6 +93,7 @@ select:
     modbus_controller_id: nulite_settings_controller
     id: nulite_mode
     name: "NL nastavljen nacin"
+    entity_category: config
     address: 1
     value_type: U_WORD
     use_write_multiple: false
@@ -113,6 +114,7 @@ number:
     modbus_controller_id: nulite_settings_controller
     id: nulite_heating_target_temperature
     name: "NL Ct ogrevanje"
+    entity_category: config
     address: 2
     register_type: holding
     value_type: S_WORD
@@ -128,6 +130,7 @@ number:
     modbus_controller_id: nulite_settings_controller
     id: nulite_cooling_target_temperature
     name: "NL Ct hlajenje"
+    entity_category: config
     address: 3
     register_type: holding
     value_type: S_WORD
@@ -143,6 +146,7 @@ number:
     modbus_controller_id: nulite_settings_controller
     id: nulite_domestic_hot_water_target_temperature
     name: "NL Ct DHW"
+    entity_category: config
     address: 4
     register_type: holding
     value_type: S_WORD
@@ -158,6 +162,7 @@ number:
     modbus_controller_id: nulite_settings_controller
     id: nulite_indoor_target_temperature
     name: "NL Ct prostor"
+    entity_category: config
     address: 5
     register_type: holding
     value_type: S_WORD
@@ -504,6 +509,7 @@ text_sensor:
   - platform: template
     id: nulite_active_fault_codes
     name: "NL kode napak"
+    entity_category: diagnostic
     update_interval: 5s
     lambda: |-
       if (!id(nulite_fault_register_140).has_state() ||
@@ -593,6 +599,8 @@ switch:
       number: 4
       mode: OUTPUT
     name: "Rele 5"
+    entity_category: config
+    disabled_by_default: true
 
   - platform: gpio
     pin:
@@ -600,6 +608,8 @@ switch:
       number: 6
       mode: OUTPUT
     name: "Rele 6"
+    entity_category: config
+    disabled_by_default: true
 
   - platform: gpio
     pin:
@@ -607,6 +617,8 @@ switch:
       number: 5
       mode: OUTPUT
     name: "Rele 7"
+    entity_category: config
+    disabled_by_default: true
 
   - platform: gpio
     pin:
@@ -614,3 +626,5 @@ switch:
       number: 7
       mode: OUTPUT
     name: "Rele 8"
+    entity_category: config
+    disabled_by_default: true
