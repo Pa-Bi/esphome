@@ -1,4 +1,3 @@
-
 esphome:
   name: nl-waveshare
   friendly_name: NL WaveShare
@@ -61,21 +60,29 @@ modbus:
   send_wait_time: 250ms
   turnaround_time: 200ms
 
-# Samo en krmilnik in samo en bralni blok P00-P05.
+# Hitro branje uporabniskih nastavitev P00-P05.
+# Meritve in izhodi imajo svoj pocasnejsi cikel, da ne zavirajo pisanja.
 modbus_controller:
-  - id: nulite_controller
+  - id: nulite_settings_controller
     address: 0x01
     modbus_id: nulite_modbus
     update_interval: 2s
     max_cmd_retries: 1
     offline_skip_updates: 0
 
+  - id: nulite_status_controller
+    address: 0x01
+    modbus_id: nulite_modbus
+    update_interval: 10s
+    max_cmd_retries: 1
+    offline_skip_updates: 1
+
 # ============================================================
 # P01 - NACIN DELOVANJA
 # ============================================================
 select:
   - platform: modbus_controller
-    modbus_controller_id: nulite_controller
+    modbus_controller_id: nulite_settings_controller
     id: nulite_mode
     name: "NL nastavljen nacin"
     address: 1
@@ -90,20 +97,18 @@ select:
 
 # ============================================================
 # P02-P05 - CILJNE TEMPERATURE
+# FLM uporablja neposredno vrednost v stopinjah, brez mnozenja x10.
 # Funkcija 0x06, nato se P00-P05 ponovno preberejo vsaki 2 sekundi.
-# ============================================================
-# ============================================================
-# P02-P05 - CILJNE TEMPERATURE (Popravljeno z množenjem x10)
 # ============================================================
 number:
   - platform: modbus_controller
-    modbus_controller_id: nulite_controller
+    modbus_controller_id: nulite_settings_controller
     id: nulite_heating_target_temperature
     name: "NL Ct ogrevanje"
     address: 2
     register_type: holding
     value_type: S_WORD
-    use_write_multiple: false  
+    use_write_multiple: false
     min_value: 10
     max_value: 55
     step: 1
@@ -112,13 +117,13 @@ number:
     mode: box
 
   - platform: modbus_controller
-    modbus_controller_id: nulite_controller
+    modbus_controller_id: nulite_settings_controller
     id: nulite_cooling_target_temperature
     name: "NL Ct hlajenje"
     address: 3
     register_type: holding
     value_type: S_WORD
-    use_write_multiple: false 
+    use_write_multiple: false
     min_value: 10
     max_value: 25
     step: 1
@@ -127,13 +132,13 @@ number:
     mode: box
 
   - platform: modbus_controller
-    modbus_controller_id: nulite_controller
+    modbus_controller_id: nulite_settings_controller
     id: nulite_domestic_hot_water_target_temperature
     name: "NL Ct DHW"
     address: 4
     register_type: holding
     value_type: S_WORD
-    use_write_multiple: false 
+    use_write_multiple: false
     min_value: 10
     max_value: 60
     step: 1
@@ -142,19 +147,255 @@ number:
     mode: box
 
   - platform: modbus_controller
-    modbus_controller_id: nulite_controller
+    modbus_controller_id: nulite_settings_controller
     id: nulite_indoor_target_temperature
     name: "NL Ct prostor"
     address: 5
     register_type: holding
     value_type: S_WORD
-    use_write_multiple: false  
+    use_write_multiple: false
     min_value: 18
     max_value: 35
     step: 1
     unit_of_measurement: "°C"
     device_class: temperature
     mode: box
+
+# ============================================================
+# C00-C12 - DEJANSKE TEMPERATURE
+# Naslovi 200-212, natancnost FLM 0,5 C.
+# Dva bralna bloka: 200-207 in 208-212.
+# ============================================================
+sensor:
+  - platform: modbus_controller
+    modbus_controller_id: nulite_status_controller
+    id: nulite_external_coil_temperature
+    name: "NL t zunanja tuljava"
+    address: 200
+    register_type: holding
+    value_type: S_WORD
+    reuse_previous_range: false
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.5
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_status_controller
+    id: nulite_exhaust_gas_temperature
+    name: "NL t izhodni plin"
+    address: 201
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.5
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_status_controller
+    id: nulite_ambient_temperature
+    name: "NL t zunanja"
+    address: 202
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.5
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_status_controller
+    id: nulite_return_gas_temperature
+    name: "NL t povratni plin"
+    address: 203
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.5
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_status_controller
+    id: nulite_evi_inlet_temperature
+    name: "NL t EVI vhod"
+    address: 204
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.5
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_status_controller
+    id: nulite_evi_outlet_temperature
+    name: "NL t EVI izhod"
+    address: 205
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.5
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_status_controller
+    id: nulite_internal_coil_temperature
+    name: "NL t notranja tuljava"
+    address: 206
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.5
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_status_controller
+    id: nulite_inlet_temperature
+    name: "NL t voda vhod"
+    address: 207
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.5
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_status_controller
+    id: nulite_water_temperature
+    name: "NL t voda izhod"
+    address: 208
+    register_type: holding
+    value_type: S_WORD
+    reuse_previous_range: false
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.5
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_status_controller
+    id: nulite_domestic_hot_water_temperature
+    name: "NL t DHW"
+    address: 209
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.5
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_status_controller
+    id: nulite_hot_water_pipe_temperature
+    name: "NL t DHW cev"
+    address: 210
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.5
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_status_controller
+    id: nulite_room_temperature
+    name: "NL t prostor"
+    address: 211
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.5
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_status_controller
+    id: nulite_solar_temperature
+    name: "NL t solar"
+    address: 212
+    register_type: holding
+    value_type: S_WORD
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.5
+
+# ============================================================
+# C33-C37 - STANJA IZHODOV ZA CRPALKE
+# Neposredni binary_sensor zmanjsa stevilo notranjih predlog.
+# ============================================================
+binary_sensor:
+  - platform: modbus_controller
+    modbus_controller_id: nulite_status_controller
+    id: nulite_water_pump_1_output
+    name: "NL izhod crpalka 1"
+    address: 233
+    register_type: holding
+    bitmask: 0x0001
+    reuse_previous_range: false
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_status_controller
+    id: nulite_water_pump_2_output
+    name: "NL izhod crpalka 2"
+    address: 234
+    register_type: holding
+    bitmask: 0x0001
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_status_controller
+    id: nulite_water_pump_3_output
+    name: "NL izhod crpalka 3"
+    address: 235
+    register_type: holding
+    bitmask: 0x0001
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_status_controller
+    id: nulite_water_pump_4_output
+    name: "NL izhod crpalka 4"
+    address: 236
+    register_type: holding
+    bitmask: 0x0001
+
+  - platform: modbus_controller
+    modbus_controller_id: nulite_status_controller
+    id: nulite_water_pump_5_output
+    name: "NL izhod crpalka 5"
+    address: 237
+    register_type: holding
+    bitmask: 0x0001
 
 # ============================================================
 # INTERNI I2C VOD - samo za ohranjenih 8 relejev
@@ -174,7 +415,7 @@ pca9554:
 # ============================================================
 switch:
   - platform: modbus_controller
-    modbus_controller_id: nulite_controller
+    modbus_controller_id: nulite_settings_controller
     id: nulite_on_off
     name: "NL vklop"
     address: 0
