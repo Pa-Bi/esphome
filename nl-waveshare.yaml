@@ -1,7 +1,7 @@
 # Glavna koda: ESP32, lokalni vhodi/izhodi in vsa krmilna logika.
 # Datoteka nulite-rs485.yaml vsebuje samo komunikacijo in RS485 entitete.
 packages:
-  nulite_rs485: !include nulite-rs485.yaml
+  nulite_rs485: !include nl-waveshare-rs485.yaml
 
 esphome:
   name: nl-waveshare
