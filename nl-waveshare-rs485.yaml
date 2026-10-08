@@ -45,7 +45,7 @@ modbus_controller:
     max_cmd_retries: 1
     offline_skip_updates: 0
 
-  # C00-C12 in C33-C46: osnovne temperature ter izhodi. 
+  # C00-C12 in C33-C46: osnovne temperature ter izhodi.
   - id: nulite_status_controller
     address: 0x01
     modbus_id: nulite_modbus
