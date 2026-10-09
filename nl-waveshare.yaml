@@ -1,41 +1,6 @@
-# Glavna koda: ESP32, lokalni vhodi/izhodi in vsa krmilna logika.
-# Datoteka nulite-rs485.yaml vsebuje samo komunikacijo in RS485 entitete.
-packages:
-  nl_rs485: !include nl-waveshare/rs485.yaml
-
-esphome:
-  name: nl-waveshare
-  friendly_name: NL WaveShare
-
-esp32:
-  board: esp32-s3-devkitc-1
-  variant: esp32s3
-  framework:
-    type: esp-idf
-
-# Polna razlicica namerno ne izpisuje vsakega Modbus okvirja.
-logger:
-  level: WARN
-
-api:
-  encryption:
-    key: "f+UA0F+Gpj2F6PCkI9JPEyQUXzsNyS48gnfecA6Ua+w="
-
-ota:
-  - platform: esphome
-
-wifi:
-  ssid: !secret wifi_ssid
-  password: !secret wifi_password
-  ap:
-    ssid: NL WaveShare Fallback Hotspot
-    password: "NOUEwhgpwR1N"
-
 captive_portal:
 
-# ============================================================
-# INTERNI I2C VOD IN RELEJI WAVESHARE
-# ============================================================
+# Interni I2C in releji Waveshare.
 i2c:
   sda: GPIO42
   scl: GPIO41
@@ -46,46 +11,51 @@ pca9554:
   - id: waveshare_pca9554_hub
     address: 0x20
 
-# ============================================================
-# LOGIKA VENTILOV
-# R5: DHW; R6: radiatorji; R7: konvektorji; R8: HP/TG
-# ============================================================
+# Vsa logika ostane v glavni datoteki.
 script:
-  # R5 je vklopljen, ko je izhodna voda Nulite toplejsa od DHW.
   - id: control_domestic_hot_water_valve
     mode: restart
     then:
       - lambda: |-
           if (!id(nulite_water_temperature).has_state() ||
               !id(nulite_domestic_hot_water_temperature).has_state()) return;
-          if (id(nulite_water_temperature).state >
-              id(nulite_domestic_hot_water_temperature).state) {
+          const float outlet = id(nulite_water_temperature).state;
+          const float dhw = id(nulite_domestic_hot_water_temperature).state;
+          if (isnan(outlet) || isnan(dhw)) return;
+          if (outlet > dhw) {
             id(domestic_hot_water_valve).turn_on();
           } else {
             id(domestic_hot_water_valve).turn_off();
           }
 
-  # R8: TG nad mejo preklopi na TG; pod mejo minus histereza nazaj na HP.
   - id: control_heat_pump_solid_fuel_valve
     mode: restart
     then:
       - lambda: |-
-          if (!id(solid_fuel_temperature).has_state() ||
-              isnan(id(solid_fuel_temperature).state)) return;
-          const float temperature = id(solid_fuel_temperature).state;
+          if (!id(nulite_solar_temperature).has_state()) return;
+          const float temperature = id(nulite_solar_temperature).state;
           const float threshold = id(solid_fuel_switch_temperature).state;
           const float hysteresis = id(solid_fuel_switch_hysteresis).state;
+          if (isnan(temperature) || isnan(threshold) || isnan(hysteresis)) return;
           if (temperature > threshold) {
             id(heat_pump_solid_fuel_valve).turn_on();
-          } else if (temperature < (threshold - hysteresis)) {
+          } else if (temperature < threshold - hysteresis) {
             id(heat_pump_solid_fuel_valve).turn_off();
           }
 
-# ============================================================
-# LOKALNE NASTAVITVE KRMILNE LOGIKE
-# ============================================================
+  - id: control_radiator_valve
+    mode: restart
+    then:
+      - lambda: |-
+          if (!id(nulite_mode).has_state()) return;
+          const auto mode = id(nulite_mode).state;
+          if (mode == "Ogrevanje" || mode == "Ogrevanje + sanitarna voda") {
+            id(radiator_mixing_valve).turn_on();
+          } else {
+            id(radiator_mixing_valve).turn_off();
+          }
+
 number:
-  # Nastavitvi avtomatskega preklopa R8 med HP in TG.
   - platform: template
     id: solid_fuel_switch_temperature
     name: "TG preklop t"
@@ -119,30 +89,54 @@ number:
       then:
         - script.execute: control_heat_pump_solid_fuel_valve
 
-# ============================================================
-# LOKALNI VHODI IN SPROZILCI KRMILNE LOGIKE
-# ============================================================
+# Razsiritev RS485 entitet: podatki v paketu, sprozilci tukaj.
 sensor:
-  # TG ostane merjen na obstojecem krmilniku in se v Waveshare prenese prek HA.
-  - platform: homeassistant
-    id: solid_fuel_temperature
-    entity_id: sensor.nulite_krmilnik_t_tg
-    internal: true
+  - id: !extend nulite_water_temperature
     on_value:
       then:
-        - script.execute: control_heat_pump_solid_fuel_valve
+        - script.execute: control_domestic_hot_water_valve
 
-  # Entiteta je definirana v nulite-rs485.yaml; sprozilec ostane tukaj,
-  # ker upravlja fizicni ventil na Waveshare plosci.
   - id: !extend nulite_domestic_hot_water_temperature
     on_value:
       then:
         - script.execute: control_domestic_hot_water_valve
 
-# ============================================================
-# FIZICNI IZHODI WAVESHARE
-# R1 GEO, R2 AC, R3/R4 rezerva, R5-R8 ventili
-# ============================================================
+  - id: !extend nulite_solar_temperature
+    on_value:
+      then:
+        - script.execute: control_heat_pump_solid_fuel_valve
+
+select:
+  - id: !extend nulite_mode
+    on_value:
+      then:
+        - script.execute: control_radiator_valve
+
+binary_sensor:
+  # Nulite crpalka 1 -> R2 AC.
+  - id: !extend nulite_water_pump_1_output
+    on_state:
+      then:
+        - lambda: |-
+            if (x) {
+              id(air_conditioning_pump).turn_on();
+            } else {
+              id(air_conditioning_pump).turn_off();
+            }
+
+  # Nulite crpalka 2 -> R1 GEO.
+  - id: !extend nulite_water_pump_2_output
+    on_state:
+      then:
+        - lambda: |-
+            if (x) {
+              id(ground_loop_pump).turn_on();
+            } else {
+              id(ground_loop_pump).turn_off();
+            }
+
+# Dejanska razporeditev: R1 GEO, R2 AC, R3/R4 rezerva,
+# R5 DHW, R6 konvektorji, R7 radiatorji, R8 HP/TG.
 .waveshare_relay_pin: &waveshare_relay_pin
   pca9554: waveshare_pca9554_hub
   mode: OUTPUT
@@ -184,6 +178,7 @@ switch:
     entity_category: config
     disabled_by_default: true
 
+  # ON pomeni odprt DHW, skladno z dosedanjo kodo/vezavo.
   - platform: gpio
     id: domestic_hot_water_valve
     pin:
@@ -200,6 +195,7 @@ switch:
     name: "NL ventil radiatorji"
     restore_mode: RESTORE_DEFAULT_OFF
 
+  # Ta ventil upravlja HA; tukaj ni avtomatskega preklapljanja.
   - platform: gpio
     id: convector_mixing_valve
     pin:
