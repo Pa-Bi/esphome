@@ -1,14 +1,20 @@
 # Nulite HMI - Waveshare ESP32-S3-Touch-LCD-4.3B-BOX.
 # Zaslon <-> Home Assistant <-> nl-waveshare <-> Nulite.
-# Samostojna konfiguracija zaslona, ESPHome 2026.9.1 ali novejsi.
-# Ohrani svojih prvih pet delujocih entity_id v substitutions.
-# Nove entity_id za nacin in R1-R8 preveri v HA; imena so iz shranjene konfiguracije.
+# Samostojna konfiguracija zaslona; preverjeno s prevajanjem ESPHome 2026.9.1.
+# Ohrani svoje delujoce entity_id v substitutions.
+# NOVO: dhw_target_entity, cooling_target_entity in requested_mode_entity preveri v HA.
+# Nacini in meje temperatur so iz konfiguracije krmilnika rs485.yaml:
+# ogrevanje 10-55 °C, DHW 10-60 °C, hlajenje 10-25 °C, korak 1 °C.
+# Dotik polja Nastavitev ogrevanja odpre nastavitve.
+# Podrsanje: osnovno <-> nastavitve <-> stanja (krozno, obe smeri).
+# Gumb TC: sivo = izklop, rumeno = vklop; barva vedno sledi stanju iz HA.
+# Vklop/izklop zahteva potrditev. Podrsanje ne poslje ukaza gumba.
+# Font ikon se pri prvem prevajanju prenese iz pripete razlicice MDI 7.4.47.
 # R3/R4 sta v krmilniku disabled_by_default: true; za prikaz ju omogoci v HA.
 # Graf hrani 121 vzorcev na 30 s (60 min) v RAM; po zagonu se polni na novo.
 # Manjkajoci podatki/povezava pustijo vrzel v grafu in onemogocijo krmiljenje.
-# Vklop/izklop: najprej potrditveno okno; POTRDI poslje izrecni ON oziroma OFF.
 # Stanja relejev so ukazi, ne meritev dejanskega polozaja ventilov.
-# LCD reset EXIO3, osvetlitev EXIO2, dotik reset EXIO1; obstojece povezave ostanejo.
+# LCD reset EXIO3, osvetlitev EXIO2, dotik reset EXIO1.
 # V HA za NL Zaslon omogoci Allow the device to perform Home Assistant actions.
 
 substitutions:
@@ -19,14 +25,16 @@ substitutions:
   heating_target_entity: number.nl_waveshare_nl_ct_ogrevanje
   mode_entity: sensor.nl_waveshare_nl_trenutni_nacin
   requested_mode_entity: select.nl_waveshare_nl_nastavljen_nacin
-  relay1_entity: switch.nlw_nl_crpalka_geo
-  relay2_entity: switch.nlw_nl_crpalka_ac
-  relay3_entity: switch.nlw_nl_rele_3_rezerva
-  relay4_entity: switch.nlw_nl_rele_4_rezerva
-  relay5_entity: switch.nlw_nl_ventil_dhw
-  relay6_entity: switch.nlw_nl_ventil_konvektorji
-  relay7_entity: switch.nlw_nl_ventil_radiatorji
-  relay8_entity: switch.nlw_nl_ventil_hp_tg
+  relay1_entity: switch.nl_waveshare_nl_crpalka_geo
+  relay2_entity: switch.nl_waveshare_nl_crpalka_ac
+  relay3_entity: switch.nl_waveshare_nl_rele_3_rezerva
+  relay4_entity: switch.nl_waveshare_nl_rele_4_rezerva
+  relay5_entity: switch.nl_waveshare_nl_ventil_dhw
+  relay6_entity: switch.nl_waveshare_nl_ventil_konvektorji
+  relay7_entity: switch.nl_waveshare_nl_ventil_radiatorji
+  relay8_entity: switch.nl_waveshare_nl_ventil_hp_tg
+  dhw_target_entity: number.nl_waveshare_nl_ct_dhw
+  cooling_target_entity: number.nl_waveshare_nl_ct_hlajenje
 esphome:
   name: nl-zaslon
   friendly_name: NL Zaslon
@@ -154,6 +162,14 @@ sensor:
   id: heating_target
   entity_id: ${heating_target_entity}
   internal: true
+- platform: homeassistant
+  id: dhw_target
+  entity_id: ${dhw_target_entity}
+  internal: true
+- platform: homeassistant
+  id: cooling_target
+  entity_id: ${cooling_target_entity}
+  internal: true
 text_sensor:
 - platform: homeassistant
   id: hp_power_state
@@ -224,6 +240,34 @@ globals:
   type: bool
   restore_value: false
   initial_value: 'false'
+- id: heating_busy
+  type: bool
+  restore_value: false
+  initial_value: 'false'
+- id: heating_requested
+  type: float
+  restore_value: false
+  initial_value: NAN
+- id: dhw_busy
+  type: bool
+  restore_value: false
+  initial_value: 'false'
+- id: dhw_requested
+  type: float
+  restore_value: false
+  initial_value: NAN
+- id: cooling_busy
+  type: bool
+  restore_value: false
+  initial_value: 'false'
+- id: cooling_requested
+  type: float
+  restore_value: false
+  initial_value: NAN
+- id: mode_busy
+  type: bool
+  restore_value: false
+  initial_value: 'false'
 script:
 - id: init_temperature_chart
   mode: single
@@ -236,6 +280,7 @@ script:
       lv_obj_set_size(chart, 452, 127);
       lv_obj_remove_flag(chart, LV_OBJ_FLAG_CLICKABLE);
       lv_obj_remove_flag(chart, LV_OBJ_FLAG_SCROLLABLE);
+      lv_obj_add_flag(chart, LV_OBJ_FLAG_GESTURE_BUBBLE);
       lv_obj_set_style_bg_opa(chart, LV_OPA_TRANSP, LV_PART_MAIN);
       lv_obj_set_style_border_width(chart, 0, LV_PART_MAIN);
       lv_obj_set_style_pad_all(chart, 0, LV_PART_MAIN);
@@ -320,15 +365,69 @@ script:
       text(id(requested_mode_label), known(id(requested_mode).state) ? std::string("Nastavljen nacin: ") + id(requested_mode).state : std::string("Nastavljen nacin: ni podatka"));
       bool target_ok = ha && std::isfinite(id(heating_target).state);
       text(id(target_label), target_ok ? str_sprintf("%.0f °C", id(heating_target).state) : std::string("-- °C"));
+      auto short_target = [ha](float value) -> std::string {
+        return ha && std::isfinite(value) ? str_sprintf("%.0f", value) : std::string("--");
+      };
+      text(id(home_other_targets), "DHW " + short_target(id(dhw_target).state) + " / HL " + short_target(id(cooling_target).state) + " °C");
       bool power_ok = ha && (id(hp_power_state).state == "on" || id(hp_power_state).state == "off");
       bool on = power_ok && id(hp_power_state).state == "on";
-      text(id(power_state_label), power_ok ? (on ? "TC VKLOPLJENA" : "TC IZKLOPLJENA") : "TC: NI PODATKA");
-      text(id(power_label), !power_ok ? "TC: NI PODATKA" : id(power_busy) ? "UKAZ POSLAN" : on ? "IZKLOP TC" : "VKLOP TC");
-      disabled(id(power_button), !power_ok || id(power_busy));
-      disabled(id(minus_button), !target_ok);
-      disabled(id(plus_button), !target_ok);
+      uint32_t power_bg = on ? 0xFACC15 : 0x334155;
+      uint32_t power_fg = on ? 0x1F2937 : 0xCBD5E1;
+      const std::string power_text = !power_ok ? "TC: NI PODATKA" : id(power_busy) ? "UKAZ POSLAN" : on ? "TC VKLOPLJENA" : "TC IZKLOPLJENA";
+      text(id(power_label), power_text);
+      text(id(settings_power_label), power_text);
+      for (auto *b : {id(power_button), id(settings_power_button)}) {
+        disabled(b, !power_ok || id(power_busy));
+        lv_obj_set_style_bg_color(b, lv_color_hex(power_bg), LV_PART_MAIN);
+      }
+      for (auto *l : {id(power_label), id(power_icon), id(settings_power_label), id(settings_power_icon)})
+        lv_obj_set_style_text_color(l, lv_color_hex(power_fg), LV_PART_MAIN);
       disabled(id(confirm_on_button), !power_ok || id(power_busy));
       disabled(id(confirm_off_button), !power_ok || id(power_busy));
+      text(id(settings_mode_label), known(id(requested_mode).state) ? std::string("Nastavljen nacin: ") + id(requested_mode).state : std::string("Nastavljen nacin: ni podatka"));
+      text(id(settings_connection_label), ha ? "Home Assistant povezan" : "BREZ POVEZAVE S HA");
+      lv_obj_set_style_text_color(id(settings_connection_label), lv_color_hex(ha ? 0x4ADE80 : 0xF87171), LV_PART_MAIN);
+      text(id(settings_command_status), std::string(lv_label_get_text(id(command_status))));
+      bool heating_ok = ha && std::isfinite(id(heating_target).state);
+      text(id(heating_target_label), heating_ok ? str_sprintf("%.0f °C", id(heating_target).state) : std::string("-- °C"));
+      text(id(heating_range_label), id(heating_busy) ? "CAKAM ..." : "10-55 °C");
+      disabled(id(heating_minus), !heating_ok || id(heating_busy) || id(heating_target).state <= 10);
+      disabled(id(heating_plus), !heating_ok || id(heating_busy) || id(heating_target).state >= 55);
+      bool dhw_ok = ha && std::isfinite(id(dhw_target).state);
+      text(id(dhw_target_label), dhw_ok ? str_sprintf("%.0f °C", id(dhw_target).state) : std::string("-- °C"));
+      text(id(dhw_range_label), id(dhw_busy) ? "CAKAM ..." : "10-60 °C");
+      disabled(id(dhw_minus), !dhw_ok || id(dhw_busy) || id(dhw_target).state <= 10);
+      disabled(id(dhw_plus), !dhw_ok || id(dhw_busy) || id(dhw_target).state >= 60);
+      bool cooling_ok = ha && std::isfinite(id(cooling_target).state);
+      text(id(cooling_target_label), cooling_ok ? str_sprintf("%.0f °C", id(cooling_target).state) : std::string("-- °C"));
+      text(id(cooling_range_label), id(cooling_busy) ? "CAKAM ..." : "10-25 °C");
+      disabled(id(cooling_minus), !cooling_ok || id(cooling_busy) || id(cooling_target).state <= 10);
+      disabled(id(cooling_plus), !cooling_ok || id(cooling_busy) || id(cooling_target).state >= 25);
+      bool selected_0 = ha && id(requested_mode).state == "Ogrevanje";
+      disabled(id(mode_button_0), !known(id(requested_mode).state) || id(mode_busy));
+      lv_obj_set_style_bg_color(id(mode_button_0), lv_color_hex(selected_0 ? 0x075985 : 0x334155), LV_PART_MAIN);
+      for (auto *l : {id(mode_text_0), id(mode_icon_0)})
+        lv_obj_set_style_text_color(l, lv_color_hex(selected_0 ? 0x7DD3FC : 0xCBD5E1), LV_PART_MAIN);
+      bool selected_1 = ha && id(requested_mode).state == "Sanitarna voda";
+      disabled(id(mode_button_1), !known(id(requested_mode).state) || id(mode_busy));
+      lv_obj_set_style_bg_color(id(mode_button_1), lv_color_hex(selected_1 ? 0x075985 : 0x334155), LV_PART_MAIN);
+      for (auto *l : {id(mode_text_1), id(mode_icon_1)})
+        lv_obj_set_style_text_color(l, lv_color_hex(selected_1 ? 0x7DD3FC : 0xCBD5E1), LV_PART_MAIN);
+      bool selected_2 = ha && id(requested_mode).state == "Hlajenje";
+      disabled(id(mode_button_2), !known(id(requested_mode).state) || id(mode_busy));
+      lv_obj_set_style_bg_color(id(mode_button_2), lv_color_hex(selected_2 ? 0x075985 : 0x334155), LV_PART_MAIN);
+      for (auto *l : {id(mode_text_2), id(mode_icon_2)})
+        lv_obj_set_style_text_color(l, lv_color_hex(selected_2 ? 0x7DD3FC : 0xCBD5E1), LV_PART_MAIN);
+      bool selected_3 = ha && id(requested_mode).state == "Ogrevanje + sanitarna voda";
+      disabled(id(mode_button_3), !known(id(requested_mode).state) || id(mode_busy));
+      lv_obj_set_style_bg_color(id(mode_button_3), lv_color_hex(selected_3 ? 0x075985 : 0x334155), LV_PART_MAIN);
+      for (auto *l : {id(mode_text_3), id(mode_icon_3)})
+        lv_obj_set_style_text_color(l, lv_color_hex(selected_3 ? 0x7DD3FC : 0xCBD5E1), LV_PART_MAIN);
+      bool selected_4 = ha && id(requested_mode).state == "Hlajenje + sanitarna voda";
+      disabled(id(mode_button_4), !known(id(requested_mode).state) || id(mode_busy));
+      lv_obj_set_style_bg_color(id(mode_button_4), lv_color_hex(selected_4 ? 0x075985 : 0x334155), LV_PART_MAIN);
+      for (auto *l : {id(mode_text_4), id(mode_icon_4)})
+        lv_obj_set_style_text_color(l, lv_color_hex(selected_4 ? 0x7DD3FC : 0xCBD5E1), LV_PART_MAIN);
       text(id(relay_connection_label), ha ? "Stanja iz Home Assistanta" : "BREZ POVEZAVE S HA - stanja niso na voljo");
       auto relay = [&](const std::string &state, lv_obj_t *label, lv_obj_t *indicator) {
         bool valid = ha && (state == "on" || state == "off");
@@ -353,43 +452,6 @@ script:
       - lvgl.widget.hide:
         - confirm_power_on
         - confirm_power_off
-- id: adjust_heating
-  mode: single
-  parameters:
-    delta: float
-  then:
-  - if:
-      condition:
-        lambda: !lambda |-
-          return id(panel_api).is_connected_with_state_subscription() && std::isfinite(id(heating_target).state);
-      then:
-      - lvgl.label.update:
-          id: command_status
-          text: Posiljam nastavitev ogrevanja ...
-      - homeassistant.action:
-          action: number.set_value
-          data:
-            entity_id: ${heating_target_entity}
-            value: !lambda |-
-              float v = id(heating_target).state + delta;
-              if (v < 10.0f) v = 10.0f;
-              if (v > 55.0f) v = 55.0f;
-              return str_sprintf("%.0f", v);
-          on_success:
-          - lvgl.label.update:
-              id: command_status
-              text: HA je sprejel nastavitev; prikaz sledi povratnemu stanju.
-          on_error:
-          - lambda: !lambda |-
-              ESP_LOGE("nl.hmi", "HA ukaz ni potrjen: %s", error.c_str());
-          - lvgl.label.update:
-              id: command_status
-              text: Ukaz ni potrjen - preveri dovoljenje za HA dejanja in Logs.
-      - delay: 2s
-      else:
-      - lvgl.label.update:
-          id: command_status
-          text: 'Nastavitve ni mogoce spremeniti: ni podatka iz HA.'
 - id: set_heat_pump_power
   mode: single
   parameters:
@@ -448,6 +510,262 @@ script:
       - lvgl.label.update:
           id: command_status
           text: 'Ukaz preklican: povezava ali stanje TC nista na voljo.'
+- id: adjust_heating
+  mode: single
+  parameters:
+    delta: float
+  then:
+  - if:
+      condition:
+        lambda: !lambda |-
+          return id(panel_api).is_connected_with_state_subscription() && std::isfinite(id(heating_target).state) && !id(heating_busy);
+      then:
+      - lambda: !lambda |-
+          id(heating_requested) = std::max(10.0f, std::min(55.0f, id(heating_target).state + delta));
+          id(heating_busy) = true;
+      - lvgl.label.update:
+          id: command_status
+          text: Posiljam temperaturo - cakam povratno stanje ...
+      - script.execute: refresh_ui
+      - homeassistant.action:
+          action: number.set_value
+          data:
+            entity_id: ${heating_target_entity}
+            value: !lambda |-
+              return str_sprintf("%.0f", id(heating_requested));
+          on_success:
+          - lvgl.label.update:
+              id: command_status
+              text: HA je sprejel ukaz; cakam potrditev temperature.
+          on_error:
+          - lambda: !lambda |-
+              id(heating_busy) = false;
+              ESP_LOGE("nl.hmi", "Nastavitev temperature ni potrjena: %s", error.c_str());
+          - lvgl.label.update:
+              id: command_status
+              text: Ukaz ni potrjen - preveri dovoljenje za HA dejanja.
+      - wait_until:
+          condition:
+            lambda: !lambda |-
+              return !id(heating_busy) || (id(panel_api).is_connected_with_state_subscription() && std::isfinite(id(heating_target).state) && fabsf(id(heating_target).state - id(heating_requested)) < 0.1f) || !(id(panel_api).is_connected_with_state_subscription());
+          timeout: 15s
+      - if:
+          condition:
+            lambda: !lambda |-
+              return id(heating_busy);
+          then:
+          - if:
+              condition:
+                lambda: !lambda |-
+                  return id(panel_api).is_connected_with_state_subscription() && std::isfinite(id(heating_target).state) && fabsf(id(heating_target).state - id(heating_requested)) < 0.1f;
+              then:
+              - lvgl.label.update:
+                  id: command_status
+                  text: Temperatura potrjena iz HA.
+              else:
+              - lvgl.label.update:
+                  id: command_status
+                  text: Temperatura se ni potrdila; prikazujem dejansko stanje.
+      - globals.set:
+          id: heating_busy
+          value: 'false'
+      - script.execute: refresh_ui
+      else:
+      - lvgl.label.update:
+          id: command_status
+          text: Ni povezave ali podatka za nastavitev temperature.
+- id: adjust_dhw
+  mode: single
+  parameters:
+    delta: float
+  then:
+  - if:
+      condition:
+        lambda: !lambda |-
+          return id(panel_api).is_connected_with_state_subscription() && std::isfinite(id(dhw_target).state) && !id(dhw_busy);
+      then:
+      - lambda: !lambda |-
+          id(dhw_requested) = std::max(10.0f, std::min(60.0f, id(dhw_target).state + delta));
+          id(dhw_busy) = true;
+      - lvgl.label.update:
+          id: command_status
+          text: Posiljam temperaturo - cakam povratno stanje ...
+      - script.execute: refresh_ui
+      - homeassistant.action:
+          action: number.set_value
+          data:
+            entity_id: ${dhw_target_entity}
+            value: !lambda |-
+              return str_sprintf("%.0f", id(dhw_requested));
+          on_success:
+          - lvgl.label.update:
+              id: command_status
+              text: HA je sprejel ukaz; cakam potrditev temperature.
+          on_error:
+          - lambda: !lambda |-
+              id(dhw_busy) = false;
+              ESP_LOGE("nl.hmi", "Nastavitev temperature ni potrjena: %s", error.c_str());
+          - lvgl.label.update:
+              id: command_status
+              text: Ukaz ni potrjen - preveri dovoljenje za HA dejanja.
+      - wait_until:
+          condition:
+            lambda: !lambda |-
+              return !id(dhw_busy) || (id(panel_api).is_connected_with_state_subscription() && std::isfinite(id(dhw_target).state) && fabsf(id(dhw_target).state - id(dhw_requested)) < 0.1f) || !(id(panel_api).is_connected_with_state_subscription());
+          timeout: 15s
+      - if:
+          condition:
+            lambda: !lambda |-
+              return id(dhw_busy);
+          then:
+          - if:
+              condition:
+                lambda: !lambda |-
+                  return id(panel_api).is_connected_with_state_subscription() && std::isfinite(id(dhw_target).state) && fabsf(id(dhw_target).state - id(dhw_requested)) < 0.1f;
+              then:
+              - lvgl.label.update:
+                  id: command_status
+                  text: Temperatura potrjena iz HA.
+              else:
+              - lvgl.label.update:
+                  id: command_status
+                  text: Temperatura se ni potrdila; prikazujem dejansko stanje.
+      - globals.set:
+          id: dhw_busy
+          value: 'false'
+      - script.execute: refresh_ui
+      else:
+      - lvgl.label.update:
+          id: command_status
+          text: Ni povezave ali podatka za nastavitev temperature.
+- id: adjust_cooling
+  mode: single
+  parameters:
+    delta: float
+  then:
+  - if:
+      condition:
+        lambda: !lambda |-
+          return id(panel_api).is_connected_with_state_subscription() && std::isfinite(id(cooling_target).state) && !id(cooling_busy);
+      then:
+      - lambda: !lambda |-
+          id(cooling_requested) = std::max(10.0f, std::min(25.0f, id(cooling_target).state + delta));
+          id(cooling_busy) = true;
+      - lvgl.label.update:
+          id: command_status
+          text: Posiljam temperaturo - cakam povratno stanje ...
+      - script.execute: refresh_ui
+      - homeassistant.action:
+          action: number.set_value
+          data:
+            entity_id: ${cooling_target_entity}
+            value: !lambda |-
+              return str_sprintf("%.0f", id(cooling_requested));
+          on_success:
+          - lvgl.label.update:
+              id: command_status
+              text: HA je sprejel ukaz; cakam potrditev temperature.
+          on_error:
+          - lambda: !lambda |-
+              id(cooling_busy) = false;
+              ESP_LOGE("nl.hmi", "Nastavitev temperature ni potrjena: %s", error.c_str());
+          - lvgl.label.update:
+              id: command_status
+              text: Ukaz ni potrjen - preveri dovoljenje za HA dejanja.
+      - wait_until:
+          condition:
+            lambda: !lambda |-
+              return !id(cooling_busy) || (id(panel_api).is_connected_with_state_subscription() && std::isfinite(id(cooling_target).state) && fabsf(id(cooling_target).state - id(cooling_requested)) < 0.1f) || !(id(panel_api).is_connected_with_state_subscription());
+          timeout: 15s
+      - if:
+          condition:
+            lambda: !lambda |-
+              return id(cooling_busy);
+          then:
+          - if:
+              condition:
+                lambda: !lambda |-
+                  return id(panel_api).is_connected_with_state_subscription() && std::isfinite(id(cooling_target).state) && fabsf(id(cooling_target).state - id(cooling_requested)) < 0.1f;
+              then:
+              - lvgl.label.update:
+                  id: command_status
+                  text: Temperatura potrjena iz HA.
+              else:
+              - lvgl.label.update:
+                  id: command_status
+                  text: Temperatura se ni potrdila; prikazujem dejansko stanje.
+      - globals.set:
+          id: cooling_busy
+          value: 'false'
+      - script.execute: refresh_ui
+      else:
+      - lvgl.label.update:
+          id: command_status
+          text: Ni povezave ali podatka za nastavitev temperature.
+- id: set_operating_mode
+  mode: single
+  parameters:
+    wanted: string
+  then:
+  - if:
+      condition:
+        lambda: !lambda |-
+          return id(panel_api).is_connected_with_state_subscription() && !id(mode_busy) && !id(requested_mode).state.empty() && id(requested_mode).state != "unknown" && id(requested_mode).state != "unavailable" && (wanted == "Ogrevanje" || wanted == "Sanitarna voda" || wanted == "Hlajenje" || wanted == "Ogrevanje + sanitarna voda" || wanted == "Hlajenje + sanitarna voda");
+      then:
+      - globals.set:
+          id: mode_busy
+          value: 'true'
+      - lvgl.label.update:
+          id: command_status
+          text: Posiljam nacin delovanja ...
+      - script.execute: refresh_ui
+      - homeassistant.action:
+          action: select.select_option
+          data:
+            entity_id: ${requested_mode_entity}
+            option: !lambda |-
+              return wanted;
+          on_success:
+          - lvgl.label.update:
+              id: command_status
+              text: HA je sprejel ukaz; cakam potrditev nacina.
+          on_error:
+          - lambda: !lambda |-
+              id(mode_busy) = false;
+              ESP_LOGE("nl.hmi", "Nacin ni potrjen: %s", error.c_str());
+          - lvgl.label.update:
+              id: command_status
+              text: Nacin ni potrjen - preveri dovoljenje za HA dejanja.
+      - wait_until:
+          condition:
+            lambda: !lambda |-
+              return !id(mode_busy) || (id(panel_api).is_connected_with_state_subscription() && id(requested_mode).state == wanted) || !(id(panel_api).is_connected_with_state_subscription());
+          timeout: 15s
+      - if:
+          condition:
+            lambda: !lambda |-
+              return id(mode_busy);
+          then:
+          - if:
+              condition:
+                lambda: !lambda |-
+                  return id(panel_api).is_connected_with_state_subscription() && id(requested_mode).state == wanted;
+              then:
+              - lvgl.label.update:
+                  id: command_status
+                  text: Nacin delovanja potrjen iz HA.
+              else:
+              - lvgl.label.update:
+                  id: command_status
+                  text: Nacin se ni potrdil; prikazujem dejansko stanje.
+      - globals.set:
+          id: mode_busy
+          value: 'false'
+      - script.execute: refresh_ui
+      else:
+      - lvgl.label.update:
+          id: command_status
+          text: Izbira nacina ni na voljo brez podatka iz HA.
 lvgl:
   id: panel_ui
   displays:
@@ -527,6 +845,8 @@ lvgl:
         text_font: montserrat_32
         x: 20
         y: 12
+        gesture_bubble: true
+        scrollable: false
     - label:
         text: Cakam Home Assistant
         text_font: montserrat_16
@@ -534,6 +854,8 @@ lvgl:
         y: 23
         id: connection_label
         width: 405
+        gesture_bubble: true
+        scrollable: false
     - button:
         id: to_relays
         x: 644
@@ -547,11 +869,15 @@ lvgl:
             text: STANJA >
             text_font: montserrat_18
             align: CENTER
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
+        scrollable: false
     - obj:
         id: hpout_card
         x: 20
         y: 70
-        width: 246
+        width: 232
         height: 76
         bg_color: 1976635
         border_width: 0
@@ -562,22 +888,38 @@ lvgl:
         widgets:
         - label:
             text: HP OUT
-            text_font: montserrat_16
-            x: 14
+            x: 48
             y: 8
+            text_font: montserrat_16
             text_color: 3718648
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: 󰔏
+            x: 10
+            y: 31
+            text_font: mdi_30
+            text_color: 3718648
+            width: 32
+            height: 34
+            gesture_bubble: true
+            scrollable: false
         - label:
             text: -- °C
-            text_font: montserrat_32
-            x: 14
-            y: 30
+            x: 48
+            y: 31
+            text_font: montserrat_28
             id: hpout_label
             text_color: 3718648
+            width: 177
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
     - obj:
         id: dhw_card
-        x: 277
+        x: 284
         y: 70
-        width: 246
+        width: 232
         height: 76
         bg_color: 1976635
         border_width: 0
@@ -588,22 +930,38 @@ lvgl:
         widgets:
         - label:
             text: DHW
-            text_font: montserrat_16
-            x: 14
+            x: 48
             y: 8
+            text_font: montserrat_16
             text_color: 16486972
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: 󰖌
+            x: 10
+            y: 31
+            text_font: mdi_30
+            text_color: 16486972
+            width: 32
+            height: 34
+            gesture_bubble: true
+            scrollable: false
         - label:
             text: -- °C
-            text_font: montserrat_32
-            x: 14
-            y: 30
+            x: 48
+            y: 31
+            text_font: montserrat_28
             id: dhw_label
             text_color: 16486972
+            width: 177
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
     - obj:
         id: tg_card
-        x: 534
+        x: 548
         y: 70
-        width: 246
+        width: 232
         height: 76
         bg_color: 1976635
         border_width: 0
@@ -614,17 +972,33 @@ lvgl:
         widgets:
         - label:
             text: TG
-            text_font: montserrat_16
-            x: 14
+            x: 48
             y: 8
+            text_font: montserrat_16
             text_color: 16281969
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: 󰈸
+            x: 10
+            y: 31
+            text_font: mdi_30
+            text_color: 16281969
+            width: 32
+            height: 34
+            gesture_bubble: true
+            scrollable: false
         - label:
             text: -- °C
-            text_font: montserrat_32
-            x: 14
-            y: 30
+            x: 48
+            y: 31
+            text_font: montserrat_28
             id: tg_label
             text_color: 16281969
+            width: 177
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
     - label:
         text: 'Delovanje: ni podatka'
         text_font: montserrat_18
@@ -632,21 +1006,18 @@ lvgl:
         y: 157
         id: mode_label
         width: 510
-    - label:
-        text: 'TC: NI PODATKA'
-        text_font: montserrat_18
-        x: 548
-        y: 158
-        id: power_state_label
-        width: 232
+        gesture_bubble: true
+        scrollable: false
     - label:
         text: 'Nastavljen nacin: ni podatka'
         text_font: montserrat_14
         x: 20
         y: 182
         id: requested_mode_label
-        width: 760
+        width: 510
         text_color: 9741240
+        gesture_bubble: true
+        scrollable: false
     - obj:
         id: graph_host
         x: 20
@@ -665,12 +1036,16 @@ lvgl:
             text_font: montserrat_16
             x: 42
             y: 9
+            gesture_bubble: true
+            scrollable: false
         - label:
             text: °C
             text_font: montserrat_14
             x: 6
             y: 11
             text_color: 9741240
+            gesture_bubble: true
+            scrollable: false
         - label:
             text: '100'
             text_font: montserrat_14
@@ -678,6 +1053,8 @@ lvgl:
             y: 28
             id: graph_y_max
             width: 34
+            gesture_bubble: true
+            scrollable: false
         - label:
             text: '50'
             text_font: montserrat_14
@@ -685,6 +1062,8 @@ lvgl:
             y: 92
             id: graph_y_mid
             width: 34
+            gesture_bubble: true
+            scrollable: false
         - label:
             text: '0'
             text_font: montserrat_14
@@ -692,104 +1071,33 @@ lvgl:
             y: 154
             id: graph_y_min
             width: 34
+            gesture_bubble: true
+            scrollable: false
         - label:
             text: -60 min
             text_font: montserrat_14
             x: 42
             y: 167
             text_color: 9741240
+            gesture_bubble: true
+            scrollable: false
         - label:
             text: -30 min
             text_font: montserrat_14
             x: 238
             y: 167
             text_color: 9741240
+            gesture_bubble: true
+            scrollable: false
         - label:
             text: zdaj
             text_font: montserrat_14
             x: 457
             y: 167
             text_color: 9741240
-    - obj:
-        id: settings_card
-        x: 548
-        y: 210
-        width: 232
-        height: 190
-        bg_color: 1976635
-        border_width: 0
-        pad_all: 0
-        radius: 12
-        scrollbar_mode: 'OFF'
-        scrollable: false
-        widgets:
-        - label:
-            text: NASTAVITEV OGREVANJA
-            text_font: montserrat_14
-            x: 14
-            y: 10
-        - label:
-            text: -- °C
-            text_font: montserrat_36
-            y: 33
-            id: target_label
-            align: TOP_MID
-        - button:
-            id: minus_button
-            x: 14
-            y: 86
-            width: 94
-            height: 44
-            on_click:
-            - script.execute:
-                id: adjust_heating
-                delta: -1.0
-            widgets:
-            - label:
-                text: '-'
-                text_font: montserrat_32
-                align: CENTER
-        - button:
-            id: plus_button
-            x: 124
-            y: 86
-            width: 94
-            height: 44
-            on_click:
-            - script.execute:
-                id: adjust_heating
-                delta: 1.0
-            widgets:
-            - label:
-                text: +
-                text_font: montserrat_32
-                align: CENTER
-        - button:
-            id: power_button
-            x: 14
-            y: 142
-            width: 204
-            height: 36
-            on_click:
-            - if:
-                condition:
-                  lambda: !lambda |-
-                    return id(panel_api).is_connected_with_state_subscription() && (id(hp_power_state).state == "on" || id(hp_power_state).state == "off") && !id(power_busy);
-                then:
-                - if:
-                    condition:
-                      lambda: !lambda |-
-                        return id(hp_power_state).state == "on";
-                    then:
-                    - lvgl.widget.show: confirm_power_off
-                    else:
-                    - lvgl.widget.show: confirm_power_on
-            widgets:
-            - label:
-                text: 'TC: NI PODATKA'
-                text_font: montserrat_18
-                align: CENTER
-                id: power_label
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
     - label:
         text: Graf se polni po zagonu zaslona.
         text_font: montserrat_14
@@ -798,14 +1106,754 @@ lvgl:
         id: graph_status
         width: 760
         text_color: 9741240
+        gesture_bubble: true
+        scrollable: false
     - label:
         text: Vklop ali izklop TC zahteva potrditev.
-        text_font: montserrat_16
+        text_font: montserrat_14
         x: 20
-        y: 436
+        y: 435
         id: command_status
         width: 760
         text_color: 13358561
+        gesture_bubble: true
+        scrollable: false
+    - button:
+        id: power_button
+        x: 548
+        y: 157
+        width: 232
+        height: 44
+        pad_all: 0
+        border_width: 0
+        on_click:
+        - if:
+            condition:
+              lambda: !lambda |-
+                return id(panel_api).is_connected_with_state_subscription() && (id(hp_power_state).state == "on" || id(hp_power_state).state == "off") && !id(power_busy);
+            then:
+            - if:
+                condition:
+                  lambda: !lambda |-
+                    return id(hp_power_state).state == "on";
+                then:
+                - lvgl.widget.show: confirm_power_off
+                else:
+                - lvgl.widget.show: confirm_power_on
+        widgets:
+        - label:
+            text: 󰐥
+            x: 10
+            y: 7
+            text_font: mdi_30
+            id: power_icon
+            text_color: 9741240
+            width: 32
+            height: 34
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: 'TC: NI PODATKA'
+            x: 46
+            y: 12
+            text_font: montserrat_16
+            id: power_label
+            width: 178
+            gesture_bubble: true
+            scrollable: false
+        bg_color: 3359061
+        gesture_bubble: true
+        scrollable: false
+    - button:
+        id: settings_card
+        x: 548
+        y: 210
+        width: 232
+        height: 190
+        pad_all: 0
+        border_width: 0
+        on_click:
+        - lvgl.page.show: settings_page
+        widgets:
+        - label:
+            text: NASTAVITEV OGREVANJA
+            x: 14
+            y: 14
+            text_font: montserrat_14
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: 󰔏
+            x: 14
+            y: 57
+            text_font: mdi_30
+            text_color: 3718648
+            width: 32
+            height: 34
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: -- °C
+            x: 50
+            y: 48
+            text_font: montserrat_36
+            id: target_label
+            width: 174
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: DHW -- / HL -- °C
+            x: 14
+            y: 105
+            text_font: montserrat_14
+            id: home_other_targets
+            text_color: 9741240
+            width: 204
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: ODPRI NASTAVITVE >
+            x: 14
+            y: 151
+            text_font: montserrat_14
+            text_color: 3718648
+            gesture_bubble: true
+            scrollable: false
+        bg_color: 1976635
+        radius: 12
+        gesture_bubble: true
+        scrollable: false
+    - label:
+        text: <  PODRSAJ ZA DRUGO STRAN  >
+        x: 20
+        y: 459
+        text_font: montserrat_12
+        text_color: 9741240
+        width: 760
+        gesture_bubble: true
+        scrollable: false
+    on_swipe_left:
+    - lambda: !lambda |-
+        lv_indev_wait_release(lv_indev_active());
+    - lvgl.page.show:
+        id: settings_page
+        animation: MOVE_LEFT
+        time: 200ms
+    on_swipe_right:
+    - lambda: !lambda |-
+        lv_indev_wait_release(lv_indev_active());
+    - lvgl.page.show:
+        id: relay_page
+        animation: MOVE_RIGHT
+        time: 200ms
+    gesture_bubble: false
+  - id: settings_page
+    bg_color: 1054759
+    pad_all: 0
+    scrollable: false
+    widgets:
+    - label:
+        text: NASTAVITVE
+        x: 20
+        y: 17
+        text_font: montserrat_24
+        gesture_bubble: true
+        scrollable: false
+    - button:
+        id: settings_back
+        x: 400
+        y: 10
+        width: 130
+        height: 46
+        pad_all: 0
+        border_width: 0
+        on_click:
+        - lvgl.page.show: home_page
+        widgets:
+        - label:
+            text: < OSNOVNO
+            align: CENTER
+            text_font: montserrat_16
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
+        scrollable: false
+    - button:
+        id: settings_power_button
+        x: 548
+        y: 10
+        width: 232
+        height: 46
+        pad_all: 0
+        border_width: 0
+        on_click:
+        - if:
+            condition:
+              lambda: !lambda |-
+                return id(panel_api).is_connected_with_state_subscription() && (id(hp_power_state).state == "on" || id(hp_power_state).state == "off") && !id(power_busy);
+            then:
+            - if:
+                condition:
+                  lambda: !lambda |-
+                    return id(hp_power_state).state == "on";
+                then:
+                - lvgl.widget.show: confirm_power_off
+                else:
+                - lvgl.widget.show: confirm_power_on
+        widgets:
+        - label:
+            text: 󰐥
+            x: 10
+            y: 8
+            text_font: mdi_30
+            id: settings_power_icon
+            text_color: 9741240
+            width: 32
+            height: 34
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: 'TC: NI PODATKA'
+            x: 46
+            y: 13
+            text_font: montserrat_16
+            id: settings_power_label
+            width: 178
+            gesture_bubble: true
+            scrollable: false
+        bg_color: 3359061
+        gesture_bubble: true
+        scrollable: false
+    - label:
+        text: 'Nastavljen nacin: ni podatka'
+        x: 20
+        y: 73
+        text_font: montserrat_16
+        id: settings_mode_label
+        width: 760
+        gesture_bubble: true
+        scrollable: false
+    - label:
+        text: IZBERI NACIN DELOVANJA
+        x: 20
+        y: 104
+        text_font: montserrat_14
+        text_color: 9741240
+        gesture_bubble: true
+        scrollable: false
+    - label:
+        text: CILJNE TEMPERATURE
+        x: 456
+        y: 104
+        text_font: montserrat_14
+        text_color: 9741240
+        gesture_bubble: true
+        scrollable: false
+    - button:
+        id: mode_button_0
+        x: 20
+        y: 128
+        width: 418
+        height: 50
+        pad_all: 0
+        border_width: 0
+        on_click:
+        - script.execute:
+            id: set_operating_mode
+            wanted: Ogrevanje
+        widgets:
+        - label:
+            text: 󰈸
+            x: 14
+            y: 10
+            text_font: mdi_30
+            id: mode_icon_0
+            text_color: 13358561
+            width: 32
+            height: 34
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: Ogrevanje
+            x: 58
+            y: 15
+            text_font: montserrat_18
+            id: mode_text_0
+            width: 346
+            gesture_bubble: true
+            scrollable: false
+        bg_color: 3359061
+        gesture_bubble: true
+        scrollable: false
+    - button:
+        id: mode_button_1
+        x: 20
+        y: 186
+        width: 418
+        height: 50
+        pad_all: 0
+        border_width: 0
+        on_click:
+        - script.execute:
+            id: set_operating_mode
+            wanted: Sanitarna voda
+        widgets:
+        - label:
+            text: 󰖌
+            x: 14
+            y: 10
+            text_font: mdi_30
+            id: mode_icon_1
+            text_color: 13358561
+            width: 32
+            height: 34
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: Sanitarna voda (DHW)
+            x: 58
+            y: 15
+            text_font: montserrat_18
+            id: mode_text_1
+            width: 346
+            gesture_bubble: true
+            scrollable: false
+        bg_color: 3359061
+        gesture_bubble: true
+        scrollable: false
+    - button:
+        id: mode_button_2
+        x: 20
+        y: 244
+        width: 418
+        height: 50
+        pad_all: 0
+        border_width: 0
+        on_click:
+        - script.execute:
+            id: set_operating_mode
+            wanted: Hlajenje
+        widgets:
+        - label:
+            text: 󰜗
+            x: 14
+            y: 10
+            text_font: mdi_30
+            id: mode_icon_2
+            text_color: 13358561
+            width: 32
+            height: 34
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: Hlajenje
+            x: 58
+            y: 15
+            text_font: montserrat_18
+            id: mode_text_2
+            width: 346
+            gesture_bubble: true
+            scrollable: false
+        bg_color: 3359061
+        gesture_bubble: true
+        scrollable: false
+    - button:
+        id: mode_button_3
+        x: 20
+        y: 302
+        width: 418
+        height: 50
+        pad_all: 0
+        border_width: 0
+        on_click:
+        - script.execute:
+            id: set_operating_mode
+            wanted: Ogrevanje + sanitarna voda
+        widgets:
+        - label:
+            text: 󰈸
+            x: 14
+            y: 10
+            text_font: mdi_30
+            id: mode_icon_3
+            text_color: 13358561
+            width: 32
+            height: 34
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: Ogrevanje + DHW
+            x: 58
+            y: 15
+            text_font: montserrat_18
+            id: mode_text_3
+            width: 346
+            gesture_bubble: true
+            scrollable: false
+        bg_color: 3359061
+        gesture_bubble: true
+        scrollable: false
+    - button:
+        id: mode_button_4
+        x: 20
+        y: 360
+        width: 418
+        height: 50
+        pad_all: 0
+        border_width: 0
+        on_click:
+        - script.execute:
+            id: set_operating_mode
+            wanted: Hlajenje + sanitarna voda
+        widgets:
+        - label:
+            text: 󰜗
+            x: 14
+            y: 10
+            text_font: mdi_30
+            id: mode_icon_4
+            text_color: 13358561
+            width: 32
+            height: 34
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: Hlajenje + DHW
+            x: 58
+            y: 15
+            text_font: montserrat_18
+            id: mode_text_4
+            width: 346
+            gesture_bubble: true
+            scrollable: false
+        bg_color: 3359061
+        gesture_bubble: true
+        scrollable: false
+    - obj:
+        id: heating_settings_card
+        x: 456
+        y: 128
+        width: 324
+        height: 88
+        bg_color: 1976635
+        border_width: 0
+        pad_all: 0
+        radius: 12
+        scrollable: false
+        widgets:
+        - label:
+            text: 󰔏
+            x: 10
+            y: 5
+            text_font: mdi_30
+            text_color: 3718648
+            width: 32
+            height: 34
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: OGREVANJE
+            x: 48
+            y: 8
+            text_font: montserrat_14
+            text_color: 3718648
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: 10-55 °C
+            x: 218
+            y: 9
+            text_font: montserrat_12
+            id: heating_range_label
+            width: 96
+            text_align: RIGHT
+            text_color: 9741240
+            gesture_bubble: true
+            scrollable: false
+        - button:
+            id: heating_minus
+            x: 14
+            y: 37
+            width: 52
+            height: 42
+            pad_all: 0
+            border_width: 0
+            on_click:
+            - script.execute:
+                id: adjust_heating
+                delta: -1.0
+            widgets:
+            - label:
+                text: '-'
+                align: CENTER
+                text_font: montserrat_28
+                gesture_bubble: true
+                scrollable: false
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: -- °C
+            x: 78
+            y: 41
+            text_font: montserrat_28
+            id: heating_target_label
+            width: 168
+            text_align: CENTER
+            gesture_bubble: true
+            scrollable: false
+        - button:
+            id: heating_plus
+            x: 258
+            y: 37
+            width: 52
+            height: 42
+            pad_all: 0
+            border_width: 0
+            on_click:
+            - script.execute:
+                id: adjust_heating
+                delta: 1.0
+            widgets:
+            - label:
+                text: +
+                align: CENTER
+                text_font: montserrat_28
+                gesture_bubble: true
+                scrollable: false
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
+    - obj:
+        id: dhw_settings_card
+        x: 456
+        y: 224
+        width: 324
+        height: 88
+        bg_color: 1976635
+        border_width: 0
+        pad_all: 0
+        radius: 12
+        scrollable: false
+        widgets:
+        - label:
+            text: 󰖌
+            x: 10
+            y: 5
+            text_font: mdi_30
+            text_color: 16486972
+            width: 32
+            height: 34
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: SANITARNA VODA
+            x: 48
+            y: 8
+            text_font: montserrat_14
+            text_color: 16486972
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: 10-60 °C
+            x: 218
+            y: 9
+            text_font: montserrat_12
+            id: dhw_range_label
+            width: 96
+            text_align: RIGHT
+            text_color: 9741240
+            gesture_bubble: true
+            scrollable: false
+        - button:
+            id: dhw_minus
+            x: 14
+            y: 37
+            width: 52
+            height: 42
+            pad_all: 0
+            border_width: 0
+            on_click:
+            - script.execute:
+                id: adjust_dhw
+                delta: -1.0
+            widgets:
+            - label:
+                text: '-'
+                align: CENTER
+                text_font: montserrat_28
+                gesture_bubble: true
+                scrollable: false
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: -- °C
+            x: 78
+            y: 41
+            text_font: montserrat_28
+            id: dhw_target_label
+            width: 168
+            text_align: CENTER
+            gesture_bubble: true
+            scrollable: false
+        - button:
+            id: dhw_plus
+            x: 258
+            y: 37
+            width: 52
+            height: 42
+            pad_all: 0
+            border_width: 0
+            on_click:
+            - script.execute:
+                id: adjust_dhw
+                delta: 1.0
+            widgets:
+            - label:
+                text: +
+                align: CENTER
+                text_font: montserrat_28
+                gesture_bubble: true
+                scrollable: false
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
+    - obj:
+        id: cooling_settings_card
+        x: 456
+        y: 320
+        width: 324
+        height: 88
+        bg_color: 1976635
+        border_width: 0
+        pad_all: 0
+        radius: 12
+        scrollable: false
+        widgets:
+        - label:
+            text: 󰜗
+            x: 10
+            y: 5
+            text_font: mdi_30
+            text_color: 10859772
+            width: 32
+            height: 34
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: HLAJENJE
+            x: 48
+            y: 8
+            text_font: montserrat_14
+            text_color: 10859772
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: 10-25 °C
+            x: 218
+            y: 9
+            text_font: montserrat_12
+            id: cooling_range_label
+            width: 96
+            text_align: RIGHT
+            text_color: 9741240
+            gesture_bubble: true
+            scrollable: false
+        - button:
+            id: cooling_minus
+            x: 14
+            y: 37
+            width: 52
+            height: 42
+            pad_all: 0
+            border_width: 0
+            on_click:
+            - script.execute:
+                id: adjust_cooling
+                delta: -1.0
+            widgets:
+            - label:
+                text: '-'
+                align: CENTER
+                text_font: montserrat_28
+                gesture_bubble: true
+                scrollable: false
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: -- °C
+            x: 78
+            y: 41
+            text_font: montserrat_28
+            id: cooling_target_label
+            width: 168
+            text_align: CENTER
+            gesture_bubble: true
+            scrollable: false
+        - button:
+            id: cooling_plus
+            x: 258
+            y: 37
+            width: 52
+            height: 42
+            pad_all: 0
+            border_width: 0
+            on_click:
+            - script.execute:
+                id: adjust_cooling
+                delta: 1.0
+            widgets:
+            - label:
+                text: +
+                align: CENTER
+                text_font: montserrat_28
+                gesture_bubble: true
+                scrollable: false
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
+    - label:
+        text: Cakam Home Assistant
+        x: 20
+        y: 420
+        text_font: montserrat_14
+        id: settings_connection_label
+        width: 760
+        gesture_bubble: true
+        scrollable: false
+    - label:
+        text: Vklop ali izklop TC zahteva potrditev.
+        x: 20
+        y: 439
+        text_font: montserrat_14
+        id: settings_command_status
+        width: 760
+        text_color: 13358561
+        gesture_bubble: true
+        scrollable: false
+    - label:
+        text: < OSNOVNO   |   NASTAVITVE   |   STANJA >
+        x: 20
+        y: 459
+        text_font: montserrat_12
+        width: 760
+        text_color: 9741240
+        gesture_bubble: true
+        scrollable: false
+    on_swipe_left:
+    - lambda: !lambda |-
+        lv_indev_wait_release(lv_indev_active());
+    - lvgl.page.show:
+        id: relay_page
+        animation: MOVE_LEFT
+        time: 200ms
+    on_swipe_right:
+    - lambda: !lambda |-
+        lv_indev_wait_release(lv_indev_active());
+    - lvgl.page.show:
+        id: home_page
+        animation: MOVE_RIGHT
+        time: 200ms
+    gesture_bubble: false
   - id: relay_page
     bg_color: 1054759
     pad_all: 0
@@ -816,6 +1864,8 @@ lvgl:
         text_font: montserrat_24
         x: 20
         y: 17
+        gesture_bubble: true
+        scrollable: false
     - button:
         id: to_home
         x: 644
@@ -829,6 +1879,10 @@ lvgl:
             text: < OSNOVNO
             text_font: montserrat_18
             align: CENTER
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
+        scrollable: false
     - obj:
         id: relay1_card
         x: 20
@@ -847,6 +1901,8 @@ lvgl:
             text_font: montserrat_16
             x: 14
             y: 8
+            gesture_bubble: true
+            scrollable: false
         - label:
             text: NI PODATKA
             text_font: montserrat_20
@@ -854,6 +1910,8 @@ lvgl:
             y: 34
             id: relay1_label
             text_color: 16498468
+            gesture_bubble: true
+            scrollable: false
         - obj:
             id: relay1_indicator
             x: 334
@@ -865,6 +1923,9 @@ lvgl:
             border_width: 0
             pad_all: 0
             clickable: false
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
     - obj:
         id: relay2_card
         x: 410
@@ -883,6 +1944,8 @@ lvgl:
             text_font: montserrat_16
             x: 14
             y: 8
+            gesture_bubble: true
+            scrollable: false
         - label:
             text: NI PODATKA
             text_font: montserrat_20
@@ -890,6 +1953,8 @@ lvgl:
             y: 34
             id: relay2_label
             text_color: 16498468
+            gesture_bubble: true
+            scrollable: false
         - obj:
             id: relay2_indicator
             x: 334
@@ -901,6 +1966,9 @@ lvgl:
             border_width: 0
             pad_all: 0
             clickable: false
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
     - obj:
         id: relay3_card
         x: 20
@@ -919,6 +1987,8 @@ lvgl:
             text_font: montserrat_16
             x: 14
             y: 8
+            gesture_bubble: true
+            scrollable: false
         - label:
             text: NI PODATKA
             text_font: montserrat_20
@@ -926,6 +1996,8 @@ lvgl:
             y: 34
             id: relay3_label
             text_color: 16498468
+            gesture_bubble: true
+            scrollable: false
         - obj:
             id: relay3_indicator
             x: 334
@@ -937,6 +2009,9 @@ lvgl:
             border_width: 0
             pad_all: 0
             clickable: false
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
     - obj:
         id: relay4_card
         x: 410
@@ -955,6 +2030,8 @@ lvgl:
             text_font: montserrat_16
             x: 14
             y: 8
+            gesture_bubble: true
+            scrollable: false
         - label:
             text: NI PODATKA
             text_font: montserrat_20
@@ -962,6 +2039,8 @@ lvgl:
             y: 34
             id: relay4_label
             text_color: 16498468
+            gesture_bubble: true
+            scrollable: false
         - obj:
             id: relay4_indicator
             x: 334
@@ -973,6 +2052,9 @@ lvgl:
             border_width: 0
             pad_all: 0
             clickable: false
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
     - obj:
         id: relay5_card
         x: 20
@@ -991,6 +2073,8 @@ lvgl:
             text_font: montserrat_16
             x: 14
             y: 8
+            gesture_bubble: true
+            scrollable: false
         - label:
             text: NI PODATKA
             text_font: montserrat_20
@@ -998,6 +2082,8 @@ lvgl:
             y: 34
             id: relay5_label
             text_color: 16498468
+            gesture_bubble: true
+            scrollable: false
         - obj:
             id: relay5_indicator
             x: 334
@@ -1009,6 +2095,9 @@ lvgl:
             border_width: 0
             pad_all: 0
             clickable: false
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
     - obj:
         id: relay6_card
         x: 410
@@ -1027,6 +2116,8 @@ lvgl:
             text_font: montserrat_16
             x: 14
             y: 8
+            gesture_bubble: true
+            scrollable: false
         - label:
             text: NI PODATKA
             text_font: montserrat_20
@@ -1034,6 +2125,8 @@ lvgl:
             y: 34
             id: relay6_label
             text_color: 16498468
+            gesture_bubble: true
+            scrollable: false
         - obj:
             id: relay6_indicator
             x: 334
@@ -1045,6 +2138,9 @@ lvgl:
             border_width: 0
             pad_all: 0
             clickable: false
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
     - obj:
         id: relay7_card
         x: 20
@@ -1063,6 +2159,8 @@ lvgl:
             text_font: montserrat_16
             x: 14
             y: 8
+            gesture_bubble: true
+            scrollable: false
         - label:
             text: NI PODATKA
             text_font: montserrat_20
@@ -1070,6 +2168,8 @@ lvgl:
             y: 34
             id: relay7_label
             text_color: 16498468
+            gesture_bubble: true
+            scrollable: false
         - obj:
             id: relay7_indicator
             x: 334
@@ -1081,6 +2181,9 @@ lvgl:
             border_width: 0
             pad_all: 0
             clickable: false
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
     - obj:
         id: relay8_card
         x: 410
@@ -1099,6 +2202,8 @@ lvgl:
             text_font: montserrat_16
             x: 14
             y: 8
+            gesture_bubble: true
+            scrollable: false
         - label:
             text: NI PODATKA
             text_font: montserrat_20
@@ -1106,6 +2211,8 @@ lvgl:
             y: 34
             id: relay8_label
             text_color: 16498468
+            gesture_bubble: true
+            scrollable: false
         - obj:
             id: relay8_indicator
             x: 334
@@ -1117,6 +2224,9 @@ lvgl:
             border_width: 0
             pad_all: 0
             clickable: false
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
     - label:
         text: Stanje releja predstavlja ukaz; polozaj ventila ni merjen.
         text_font: montserrat_14
@@ -1124,6 +2234,8 @@ lvgl:
         y: 414
         width: 760
         text_color: 9741240
+        gesture_bubble: true
+        scrollable: false
     - label:
         text: Cakam Home Assistant
         text_font: montserrat_16
@@ -1131,6 +2243,32 @@ lvgl:
         y: 440
         id: relay_connection_label
         width: 760
+        gesture_bubble: true
+        scrollable: false
+    - label:
+        text: <  PODRSAJ ZA DRUGO STRAN  >
+        x: 20
+        y: 461
+        text_font: montserrat_12
+        width: 760
+        text_color: 9741240
+        gesture_bubble: true
+        scrollable: false
+    on_swipe_left:
+    - lambda: !lambda |-
+        lv_indev_wait_release(lv_indev_active());
+    - lvgl.page.show:
+        id: home_page
+        animation: MOVE_LEFT
+        time: 200ms
+    on_swipe_right:
+    - lambda: !lambda |-
+        lv_indev_wait_release(lv_indev_active());
+    - lvgl.page.show:
+        id: settings_page
+        animation: MOVE_RIGHT
+        time: 200ms
+    gesture_bubble: false
 interval:
 - interval: 1s
   then:
@@ -1138,3 +2276,14 @@ interval:
 - interval: 30s
   then:
   - script.execute: sample_temperature_chart
+font:
+- file: https://raw.githubusercontent.com/Templarian/MaterialDesign-Webfont/v7.4.47/fonts/materialdesignicons-webfont.ttf
+  id: mdi_30
+  size: 30
+  bpp: 4
+  glyphs:
+  - 󰔏
+  - 󰖌
+  - 󰈸
+  - 󰐥
+  - 󰜗
