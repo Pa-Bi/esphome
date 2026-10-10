@@ -1,0 +1,30 @@
+# Board: Waveshare ESP32-S3-Touch-LCD-1.83 (Waveshare)
+# Definition: definitions/boards/waveshare_esp32_s3_touch_lcd_1_83/manifest.yaml
+
+esphome:
+  name: lcd-waveshare
+  friendly_name: LCD waveshare
+
+esp32:
+  variant: esp32s3
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+
+logger:
+
+api:
+  encryption:
+    key: "BAkNsEKpi8Iw4lV2dqNuN6bo7V159V0Qx/VSkDi6d4A="
+
+ota:
+  - platform: esphome
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: LCD waveshare Fallback Hotspot
+    password: "iusuxWJmS3Be"
+
+captive_portal:
