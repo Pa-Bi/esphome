@@ -102,7 +102,7 @@ script:
       - lambda: |-
           if (!id(nulite_mode).has_state()) return;
 
-          const auto mode = id(nulite_mode).state;
+          const auto mode = id(nulite_mode)..current_option();
 
           if (mode == "Ogrevanje" ||
               mode == "Ogrevanje + sanitarna voda") {
