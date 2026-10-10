@@ -70,6 +70,12 @@ display:
     model: RPI
     id: lcd
 
+    reset_pin:
+      ch422g: io_expander
+      number: 3
+      mode: OUTPUT
+
+
     dimensions:
       width: 800
       height: 480
