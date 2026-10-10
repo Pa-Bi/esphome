@@ -9,9 +9,9 @@
 # Krmiljenje potrebuje delujoc HA. Varnostna logika ostane v glavnem krmilniku.
 
 substitutions:
-  hpout_entity: sensor.nulite_krmilnik_t_hpout
-  dhw_entity: sensor.nulite_krmilnik_t_dhw
-  tg_entity: sensor.nulite_krmilnik_t_tg
+  hpout_entity: sensor.nl_waveshare_nl_t_voda_izhod
+  dhw_entity: sensor.nl_waveshare_nl_t_dhw
+  tg_entity: sensor.nl_waveshare_nl_t_solar
   # Primera: prilagodi dejanskima imenoma entitet iz nl-waveshare!
   power_entity: switch.nl_waveshare_nl_vklop
   heating_target_entity: number.nl_waveshare_nl_ct_ogrevanje
