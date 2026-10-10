@@ -1,411 +1,1140 @@
-# Osnovni Nulite HMI: Waveshare ESP32-S3-Touch-LCD-4.3B-BOX.
-# Pot podatkov: zaslon <-> Home Assistant <-> nl-waveshare <-> Nulite.
-# To je polna, samostojna konfiguracija NOVE naprave, ne dodatek nl-waveshare.
-# Priporoceno: ESPHome 2026.9.1 ali novejsi.
-# PREVERI vseh 5 entity_id v HA: Nastavitve > Naprave in storitve > Entitete.
-# Zadnji dve entiteti preveri in po potrebi zamenjaj v substitutions.
-# LCD reset: EXIO3 na CH422G; osvetlitev: EXIO2; dotik reset: EXIO1.
-# HA: pri integraciji tega zaslona omogoci izvajanje Home Assistant dejanj.
-# Krmiljenje potrebuje delujoc HA. Varnostna logika ostane v glavnem krmilniku.
+# Nulite HMI - Waveshare ESP32-S3-Touch-LCD-4.3B-BOX.
+# Zaslon <-> Home Assistant <-> nl-waveshare <-> Nulite.
+# Samostojna konfiguracija zaslona, ESPHome 2026.9.1 ali novejsi.
+# Ohrani svojih prvih pet delujocih entity_id v substitutions.
+# Nove entity_id za nacin in R1-R8 preveri v HA; imena so iz shranjene konfiguracije.
+# R3/R4 sta v krmilniku disabled_by_default: true; za prikaz ju omogoci v HA.
+# Graf hrani 121 vzorcev na 30 s (60 min) v RAM; po zagonu se polni na novo.
+# Manjkajoci podatki/povezava pustijo vrzel v grafu in onemogocijo krmiljenje.
+# Vklop/izklop: najprej potrditveno okno; POTRDI poslje izrecni ON oziroma OFF.
+# Stanja relejev so ukazi, ne meritev dejanskega polozaja ventilov.
+# LCD reset EXIO3, osvetlitev EXIO2, dotik reset EXIO1; obstojece povezave ostanejo.
+# V HA za NL Zaslon omogoci Allow the device to perform Home Assistant actions.
 
 substitutions:
-  hpout_entity: sensor.nl_waveshare_nl_t_voda_izhod
-  dhw_entity: sensor.nl_waveshare_nl_t_dhw
-  tg_entity: sensor.nl_waveshare_nl_t_solar
-  # Primera: prilagodi dejanskima imenoma entitet iz nl-waveshare!
+  hpout_entity: sensor.nulite_krmilnik_t_hpout
+  dhw_entity: sensor.nulite_krmilnik_t_dhw
+  tg_entity: sensor.nulite_krmilnik_t_tg
   power_entity: switch.nl_waveshare_nl_vklop
   heating_target_entity: number.nl_waveshare_nl_ct_ogrevanje
-
+  mode_entity: sensor.nl_waveshare_nl_trenutni_nacin
+  requested_mode_entity: select.nl_waveshare_nl_nastavljen_nacin
+  relay1_entity: switch.nlw_nl_crpalka_geo
+  relay2_entity: switch.nlw_nl_crpalka_ac
+  relay3_entity: switch.nlw_nl_rele_3_rezerva
+  relay4_entity: switch.nlw_nl_rele_4_rezerva
+  relay5_entity: switch.nlw_nl_ventil_dhw
+  relay6_entity: switch.nlw_nl_ventil_konvektorji
+  relay7_entity: switch.nlw_nl_ventil_radiatorji
+  relay8_entity: switch.nlw_nl_ventil_hp_tg
 esphome:
   name: nl-zaslon
   friendly_name: NL Zaslon
   min_version: 2026.9.1
-
+  build_flags:
+  - -DLV_USE_CHART=1
 esp32:
   board: esp32-s3-devkitc-1
   flash_size: 16MB
   framework:
     type: esp-idf
-
 psram:
   mode: octal
   speed: 80MHz
   ignore_not_found: false
-
 logger:
   level: DEBUG
   baud_rate: 0
-
-# V produkciji lahko dodas lasten api.encryption.key.
 api:
   id: panel_api
   reboot_timeout: 0s
-
 ota:
-  - platform: esphome
-
+- platform: esphome
 wifi:
-  ssid: !secret wifi_ssid
-  password: !secret wifi_password
+  ssid: !secret 'wifi_ssid'
+  password: !secret 'wifi_password'
   ap:
     ssid: LCD waveshare Fallback Hotspot
-    password: "iusuxWJmS3Be"
-
-captive_portal:
-
+    password: iusuxWJmS3Be
+captive_portal: null
 i2c:
   id: lcd_i2c
   sda: GPIO8
   scl: GPIO9
   scan: true
   frequency: 100kHz
-
 ch422g:
-  - id: io_expander
-    i2c_id: lcd_i2c
-
+- id: io_expander
+  i2c_id: lcd_i2c
 switch:
-  - platform: gpio
-    id: lcd_backlight
-    name: Osvetlitev zaslona
-    restore_mode: ALWAYS_ON
-    pin:
-      ch422g: io_expander
-      number: 2
-      mode: OUTPUT
-
-# Razporeditev RGB pinov preverjena za 4.3B, tudi izvedbo BOX.
+- platform: gpio
+  id: lcd_backlight
+  name: Osvetlitev zaslona
+  restore_mode: ALWAYS_ON
+  pin:
+    ch422g: io_expander
+    number: 2
+    mode: OUTPUT
 display:
-  - platform: mipi_rgb
-    model: RPI
-    id: lcd
-    reset_pin:
-      ch422g: io_expander
-      number: 3
-      mode: OUTPUT
-    dimensions:
-      width: 800
-      height: 480
-    color_order: RGB
-    pclk_frequency: 16MHz
-    pclk_inverted: true
-    de_pin: GPIO5
-    hsync_pin:
-      number: GPIO46
+- platform: mipi_rgb
+  model: RPI
+  id: lcd
+  reset_pin:
+    ch422g: io_expander
+    number: 3
+    mode: OUTPUT
+  dimensions:
+    width: 800
+    height: 480
+  color_order: RGB
+  pclk_frequency: 16MHz
+  pclk_inverted: true
+  de_pin: GPIO5
+  hsync_pin:
+    number: GPIO46
+    ignore_strapping_warning: true
+  vsync_pin:
+    number: GPIO3
+    ignore_strapping_warning: true
+  pclk_pin: GPIO7
+  hsync_back_porch: 30
+  hsync_front_porch: 210
+  hsync_pulse_width: 30
+  vsync_back_porch: 4
+  vsync_front_porch: 4
+  vsync_pulse_width: 4
+  data_pins:
+    red:
+    - GPIO1
+    - GPIO2
+    - GPIO42
+    - GPIO41
+    - GPIO40
+    green:
+    - GPIO39
+    - number: GPIO0
       ignore_strapping_warning: true
-    vsync_pin:
-      number: GPIO3
+    - number: GPIO45
       ignore_strapping_warning: true
-    pclk_pin: GPIO7
-    hsync_back_porch: 30
-    hsync_front_porch: 210
-    hsync_pulse_width: 30
-    vsync_back_porch: 4
-    vsync_front_porch: 4
-    vsync_pulse_width: 4
-    data_pins:
-      red: [GPIO1, GPIO2, GPIO42, GPIO41, GPIO40]
-      green:
-        - GPIO39
-        - number: GPIO0
-          ignore_strapping_warning: true
-        - number: GPIO45
-          ignore_strapping_warning: true
-        - GPIO48
-        - GPIO47
-        - GPIO21
-      blue: [GPIO14, GPIO38, GPIO18, GPIO17, GPIO10]
-    update_interval: never
-    auto_clear_enabled: false
-
+    - GPIO48
+    - GPIO47
+    - GPIO21
+    blue:
+    - GPIO14
+    - GPIO38
+    - GPIO18
+    - GPIO17
+    - GPIO10
+  update_interval: never
+  auto_clear_enabled: false
 touchscreen:
-  - platform: gt911
-    id: touch
-    display: lcd
-    i2c_id: lcd_i2c
-    interrupt_pin: GPIO4
-    reset_pin:
-      ch422g: io_expander
-      number: 1
-      mode: OUTPUT
-
+- platform: gt911
+  id: touch
+  display: lcd
+  i2c_id: lcd_i2c
+  interrupt_pin: GPIO4
+  reset_pin:
+    ch422g: io_expander
+    number: 1
+    mode: OUTPUT
 sensor:
-  - platform: homeassistant
-    id: t_hpout
-    entity_id: ${hpout_entity}
-    internal: true
-  - platform: homeassistant
-    id: t_dhw
-    entity_id: ${dhw_entity}
-    internal: true
-  - platform: homeassistant
-    id: t_tg
-    entity_id: ${tg_entity}
-    internal: true
-  - platform: homeassistant
-    id: heating_target
-    entity_id: ${heating_target_entity}
-    internal: true
-
-# Besedilni uvoz razlikuje on/off od unknown/unavailable.
+- platform: homeassistant
+  id: t_hpout
+  entity_id: ${hpout_entity}
+  internal: true
+- platform: homeassistant
+  id: t_dhw
+  entity_id: ${dhw_entity}
+  internal: true
+- platform: homeassistant
+  id: t_tg
+  entity_id: ${tg_entity}
+  internal: true
+- platform: homeassistant
+  id: heating_target
+  entity_id: ${heating_target_entity}
+  internal: true
 text_sensor:
-  - platform: homeassistant
-    id: hp_power_state
-    entity_id: ${power_entity}
-    internal: true
-
-# Pocakaj na povratno stanje iz HA; zaslon ne predpostavlja uspeha ukaza.
+- platform: homeassistant
+  id: hp_power_state
+  entity_id: ${power_entity}
+  internal: true
+- platform: homeassistant
+  id: current_mode
+  entity_id: ${mode_entity}
+  internal: true
+- platform: homeassistant
+  id: requested_mode
+  entity_id: ${requested_mode_entity}
+  internal: true
+- platform: homeassistant
+  id: relay1_state
+  entity_id: ${relay1_entity}
+  internal: true
+- platform: homeassistant
+  id: relay2_state
+  entity_id: ${relay2_entity}
+  internal: true
+- platform: homeassistant
+  id: relay3_state
+  entity_id: ${relay3_entity}
+  internal: true
+- platform: homeassistant
+  id: relay4_state
+  entity_id: ${relay4_entity}
+  internal: true
+- platform: homeassistant
+  id: relay5_state
+  entity_id: ${relay5_entity}
+  internal: true
+- platform: homeassistant
+  id: relay6_state
+  entity_id: ${relay6_entity}
+  internal: true
+- platform: homeassistant
+  id: relay7_state
+  entity_id: ${relay7_entity}
+  internal: true
+- platform: homeassistant
+  id: relay8_state
+  entity_id: ${relay8_entity}
+  internal: true
+globals:
+- id: temperature_chart
+  type: lv_obj_t*
+  restore_value: false
+  initial_value: nullptr
+- id: chart_hpout
+  type: lv_chart_series_t*
+  restore_value: false
+  initial_value: nullptr
+- id: chart_dhw
+  type: lv_chart_series_t*
+  restore_value: false
+  initial_value: nullptr
+- id: chart_tg
+  type: lv_chart_series_t*
+  restore_value: false
+  initial_value: nullptr
+- id: chart_samples
+  type: uint16_t
+  restore_value: false
+  initial_value: '0'
+- id: power_busy
+  type: bool
+  restore_value: false
+  initial_value: 'false'
 script:
-  - id: adjust_heating
-    mode: single
-    parameters:
-      delta: float
-    then:
+- id: init_temperature_chart
+  mode: single
+  then:
+  - lambda: !lambda |-
+      if (id(temperature_chart) != nullptr) return;
+      auto *chart = lv_chart_create(id(graph_host));
+      id(temperature_chart) = chart;
+      lv_obj_set_pos(chart, 42, 36);
+      lv_obj_set_size(chart, 452, 127);
+      lv_obj_remove_flag(chart, LV_OBJ_FLAG_CLICKABLE);
+      lv_obj_remove_flag(chart, LV_OBJ_FLAG_SCROLLABLE);
+      lv_obj_set_style_bg_opa(chart, LV_OPA_TRANSP, LV_PART_MAIN);
+      lv_obj_set_style_border_width(chart, 0, LV_PART_MAIN);
+      lv_obj_set_style_pad_all(chart, 0, LV_PART_MAIN);
+      lv_obj_set_style_line_color(chart, lv_color_hex(0x475569), LV_PART_MAIN);
+      lv_obj_set_style_line_width(chart, 1, LV_PART_MAIN);
+      lv_obj_set_style_line_width(chart, 2, LV_PART_ITEMS);
+      lv_obj_set_style_size(chart, 3, 3, LV_PART_INDICATOR);
+      lv_chart_set_type(chart, LV_CHART_TYPE_LINE);
+      lv_chart_set_point_count(chart, 121);
+      lv_chart_set_update_mode(chart, LV_CHART_UPDATE_MODE_SHIFT);
+      lv_chart_set_div_line_count(chart, 3, 5);
+      lv_chart_set_axis_range(chart, LV_CHART_AXIS_PRIMARY_Y, 0, 1000);
+      id(chart_hpout) = lv_chart_add_series(chart, lv_color_hex(0x38BDF8), LV_CHART_AXIS_PRIMARY_Y);
+      id(chart_dhw) = lv_chart_add_series(chart, lv_color_hex(0xFB923C), LV_CHART_AXIS_PRIMARY_Y);
+      id(chart_tg) = lv_chart_add_series(chart, lv_color_hex(0xF87171), LV_CHART_AXIS_PRIMARY_Y);
+      lv_chart_refresh(chart);
+- id: sample_temperature_chart
+  mode: single
+  then:
+  - lambda: !lambda |-
+      auto *chart = id(temperature_chart);
+      if (chart == nullptr) return;
+      const bool ha = id(panel_api).is_connected_with_state_subscription();
+      auto value = [ha](float temperature) -> int32_t {
+        if (!ha || !std::isfinite(temperature) || temperature < -100 || temperature > 200)
+          return LV_CHART_POINT_NONE;
+        return static_cast<int32_t>(lroundf(temperature * 10.0f));
+      };
+      lv_chart_set_next_value(chart, id(chart_hpout), value(id(t_hpout).state));
+      lv_chart_set_next_value(chart, id(chart_dhw), value(id(t_dhw).state));
+      lv_chart_set_next_value(chart, id(chart_tg), value(id(t_tg).state));
+      if (id(chart_samples) < 121) id(chart_samples)++;
+      int32_t minimum = 100000, maximum = -100000;
+      lv_chart_series_t *series[] = {id(chart_hpout), id(chart_dhw), id(chart_tg)};
+      for (auto *s : series) {
+        int32_t *values = lv_chart_get_series_y_array(chart, s);
+        for (int i = 0; i < 121; i++) {
+          if (values[i] == LV_CHART_POINT_NONE) continue;
+          if (values[i] < minimum) minimum = values[i];
+          if (values[i] > maximum) maximum = values[i];
+        }
+      }
+      if (minimum <= maximum) {
+        int32_t lower = static_cast<int32_t>(floorf((minimum - 20) / 50.0f)) * 50;
+        int32_t upper = static_cast<int32_t>(ceilf((maximum + 20) / 50.0f)) * 50;
+        if (upper - lower < 100) { lower -= 50; upper += 50; }
+        lv_chart_set_axis_range(chart, LV_CHART_AXIS_PRIMARY_Y, lower, upper);
+        lv_label_set_text(id(graph_y_max), str_sprintf("%.0f", upper / 10.0f).c_str());
+        lv_label_set_text(id(graph_y_mid), str_sprintf("%.0f", (lower + upper) / 20.0f).c_str());
+        lv_label_set_text(id(graph_y_min), str_sprintf("%.0f", lower / 10.0f).c_str());
+        int minutes = (id(chart_samples) - 1) / 2;
+        std::string label = minutes >= 60 ? "Graf: zadnjih 60 min" : str_sprintf("Graf se polni: %d / 60 min", minutes);
+        lv_label_set_text(id(graph_status), label.c_str());
+      } else {
+        lv_label_set_text(id(graph_status), "Graf: cakam podatke o temperaturah iz HA");
+      }
+      lv_chart_refresh(chart);
+- id: refresh_ui
+  mode: single
+  then:
+  - lambda: !lambda |-
+      const bool ha = id(panel_api).is_connected_with_state_subscription();
+      auto text = [](lv_obj_t *label, const std::string &value) {
+        if (value != lv_label_get_text(label)) lv_label_set_text(label, value.c_str());
+      };
+      auto temperature = [ha](float value) -> std::string {
+        return ha && std::isfinite(value) ? str_sprintf("%.1f °C", value) : std::string("-- °C");
+      };
+      auto known = [ha](const std::string &value) {
+        return ha && !value.empty() && value != "unknown" && value != "unavailable" && value != "None";
+      };
+      auto disabled = [](lv_obj_t *widget, bool disable) {
+        if (disable) lv_obj_add_state(widget, LV_STATE_DISABLED);
+        else lv_obj_remove_state(widget, LV_STATE_DISABLED);
+      };
+      text(id(connection_label), ha ? "Home Assistant povezan" : "BREZ POVEZAVE S HA");
+      lv_obj_set_style_text_color(id(connection_label), lv_color_hex(ha ? 0x4ADE80 : 0xF87171), LV_PART_MAIN);
+      text(id(hpout_label), temperature(id(t_hpout).state));
+      text(id(dhw_label), temperature(id(t_dhw).state));
+      text(id(tg_label), temperature(id(t_tg).state));
+      text(id(mode_label), known(id(current_mode).state) ? std::string("Delovanje: ") + id(current_mode).state : std::string("Delovanje: ni podatka"));
+      text(id(requested_mode_label), known(id(requested_mode).state) ? std::string("Nastavljen nacin: ") + id(requested_mode).state : std::string("Nastavljen nacin: ni podatka"));
+      bool target_ok = ha && std::isfinite(id(heating_target).state);
+      text(id(target_label), target_ok ? str_sprintf("%.0f °C", id(heating_target).state) : std::string("-- °C"));
+      bool power_ok = ha && (id(hp_power_state).state == "on" || id(hp_power_state).state == "off");
+      bool on = power_ok && id(hp_power_state).state == "on";
+      text(id(power_state_label), power_ok ? (on ? "TC VKLOPLJENA" : "TC IZKLOPLJENA") : "TC: NI PODATKA");
+      text(id(power_label), !power_ok ? "TC: NI PODATKA" : id(power_busy) ? "UKAZ POSLAN" : on ? "IZKLOP TC" : "VKLOP TC");
+      disabled(id(power_button), !power_ok || id(power_busy));
+      disabled(id(minus_button), !target_ok);
+      disabled(id(plus_button), !target_ok);
+      disabled(id(confirm_on_button), !power_ok || id(power_busy));
+      disabled(id(confirm_off_button), !power_ok || id(power_busy));
+      text(id(relay_connection_label), ha ? "Stanja iz Home Assistanta" : "BREZ POVEZAVE S HA - stanja niso na voljo");
+      auto relay = [&](const std::string &state, lv_obj_t *label, lv_obj_t *indicator) {
+        bool valid = ha && (state == "on" || state == "off");
+        text(label, !valid ? "NI PODATKA" : state == "on" ? "RELE ON" : "RELE OFF");
+        uint32_t color = !valid ? 0xFBBF24 : state == "on" ? 0x4ADE80 : 0x64748B;
+        lv_obj_set_style_text_color(label, lv_color_hex(color), LV_PART_MAIN);
+        lv_obj_set_style_bg_color(indicator, lv_color_hex(color), LV_PART_MAIN);
+      };
+      relay(id(relay1_state).state, id(relay1_label), id(relay1_indicator));
+      relay(id(relay2_state).state, id(relay2_label), id(relay2_indicator));
+      relay(id(relay3_state).state, id(relay3_label), id(relay3_indicator));
+      relay(id(relay4_state).state, id(relay4_label), id(relay4_indicator));
+      relay(id(relay5_state).state, id(relay5_label), id(relay5_indicator));
+      relay(id(relay6_state).state, id(relay6_label), id(relay6_indicator));
+      relay(id(relay7_state).state, id(relay7_label), id(relay7_indicator));
+      relay(id(relay8_state).state, id(relay8_label), id(relay8_indicator));
+  - if:
+      condition:
+        lambda: !lambda |-
+          return !(id(panel_api).is_connected_with_state_subscription());
+      then:
+      - lvgl.widget.hide:
+        - confirm_power_on
+        - confirm_power_off
+- id: adjust_heating
+  mode: single
+  parameters:
+    delta: float
+  then:
+  - if:
+      condition:
+        lambda: !lambda |-
+          return id(panel_api).is_connected_with_state_subscription() && std::isfinite(id(heating_target).state);
+      then:
+      - lvgl.label.update:
+          id: command_status
+          text: Posiljam nastavitev ogrevanja ...
+      - homeassistant.action:
+          action: number.set_value
+          data:
+            entity_id: ${heating_target_entity}
+            value: !lambda |-
+              float v = id(heating_target).state + delta;
+              if (v < 10.0f) v = 10.0f;
+              if (v > 55.0f) v = 55.0f;
+              return str_sprintf("%.0f", v);
+          on_success:
+          - lvgl.label.update:
+              id: command_status
+              text: HA je sprejel nastavitev; prikaz sledi povratnemu stanju.
+          on_error:
+          - lambda: !lambda |-
+              ESP_LOGE("nl.hmi", "HA ukaz ni potrjen: %s", error.c_str());
+          - lvgl.label.update:
+              id: command_status
+              text: Ukaz ni potrjen - preveri dovoljenje za HA dejanja in Logs.
+      - delay: 2s
+      else:
+      - lvgl.label.update:
+          id: command_status
+          text: 'Nastavitve ni mogoce spremeniti: ni podatka iz HA.'
+- id: set_heat_pump_power
+  mode: single
+  parameters:
+    wanted: bool
+  then:
+  - if:
+      condition:
+        lambda: !lambda |-
+          return id(panel_api).is_connected_with_state_subscription() && (id(hp_power_state).state == "on" || id(hp_power_state).state == "off");
+      then:
+      - globals.set:
+          id: power_busy
+          value: 'true'
+      - lvgl.label.update:
+          id: command_status
+          text: Posiljam potrjeni ukaz za TC ...
       - if:
           condition:
-            lambda: |-
-              return id(panel_api).is_connected_with_state_subscription() &&
-                     std::isfinite(id(heating_target).state);
+            lambda: !lambda |-
+              return wanted;
           then:
-            - homeassistant.action:
-                action: number.set_value
-                data:
-                  entity_id: ${heating_target_entity}
-                  value: !lambda |-
-                    float v = id(heating_target).state + delta;
-                    if (v < 10.0f) v = 10.0f;
-                    if (v > 55.0f) v = 55.0f;
-                    return str_sprintf("%.0f", v);
-            - delay: 2s
-
+          - homeassistant.action:
+              action: switch.turn_on
+              data:
+                entity_id: ${power_entity}
+              on_success:
+              - lvgl.label.update:
+                  id: command_status
+                  text: HA je sprejel vklop; prikaz sledi povratnemu stanju.
+              on_error:
+              - lambda: !lambda |-
+                  ESP_LOGE("nl.hmi", "HA ukaz ni potrjen: %s", error.c_str());
+              - lvgl.label.update:
+                  id: command_status
+                  text: Ukaz ni potrjen - preveri dovoljenje za HA dejanja in Logs.
+          else:
+          - homeassistant.action:
+              action: switch.turn_off
+              data:
+                entity_id: ${power_entity}
+              on_success:
+              - lvgl.label.update:
+                  id: command_status
+                  text: HA je sprejel izklop; prikaz sledi povratnemu stanju.
+              on_error:
+              - lambda: !lambda |-
+                  ESP_LOGE("nl.hmi", "HA ukaz ni potrjen: %s", error.c_str());
+              - lvgl.label.update:
+                  id: command_status
+                  text: Ukaz ni potrjen - preveri dovoljenje za HA dejanja in Logs.
+      - delay: 2s
+      - globals.set:
+          id: power_busy
+          value: 'false'
+      else:
+      - lvgl.label.update:
+          id: command_status
+          text: 'Ukaz preklican: povezava ali stanje TC nista na voljo.'
 lvgl:
-  displays: [lcd]
+  id: panel_ui
+  displays:
+  - lcd
   touchscreens:
-    - touchscreen_id: touch
-  default_font: montserrat_24
+  - touchscreen_id: touch
+  default_font: montserrat_20
   buffer_size: 25%
   theme:
     label:
-      text_color: 0xF1F5F9
+      text_color: 15857145
     button:
-      radius: 12
-      bg_color: 0x334155
-      text_color: 0xFFFFFF
+      radius: 10
+      bg_color: 3359061
+      text_color: 16777215
+  on_boot:
+  - script.execute: init_temperature_chart
+  msgboxes:
+  - id: confirm_power_on
+    title:
+      text: Potrditev vklopa TC
+      text_color: 15857145
+    body:
+      text: Zelis potrditi vklop toplotne crpalke?
+      text_color: 15857145
+    bg_color: 1976635
+    width: 460
+    close_button: true
+    buttons:
+    - id: cancel_on
+      text: PREKLICI
+      height: 58
+      on_click:
+      - lvgl.widget.hide: confirm_power_on
+    - id: confirm_on_button
+      text: POTRDI VKLOP
+      height: 58
+      bg_color: 1467700
+      on_click:
+      - lvgl.widget.hide: confirm_power_on
+      - script.execute:
+          id: set_heat_pump_power
+          wanted: true
+  - id: confirm_power_off
+    title:
+      text: Potrditev izklopa TC
+      text_color: 15857145
+    body:
+      text: Zelis potrditi izklop toplotne crpalke?
+      text_color: 15857145
+    bg_color: 1976635
+    width: 460
+    close_button: true
+    buttons:
+    - id: cancel_off
+      text: PREKLICI
+      height: 58
+      on_click:
+      - lvgl.widget.hide: confirm_power_off
+    - id: confirm_off_button
+      text: POTRDI IZKLOP
+      height: 58
+      bg_color: 10033947
+      on_click:
+      - lvgl.widget.hide: confirm_power_off
+      - script.execute:
+          id: set_heat_pump_power
+          wanted: false
   pages:
-    - id: home_page
-      bg_color: 0x101827
-      widgets:
+  - id: home_page
+    bg_color: 1054759
+    pad_all: 0
+    scrollable: false
+    widgets:
+    - label:
+        text: NULITE
+        text_font: montserrat_32
+        x: 20
+        y: 12
+    - label:
+        text: Cakam Home Assistant
+        text_font: montserrat_16
+        x: 225
+        y: 23
+        id: connection_label
+        width: 405
+    - button:
+        id: to_relays
+        x: 644
+        y: 10
+        width: 136
+        height: 46
+        on_click:
+        - lvgl.page.show: relay_page
+        widgets:
         - label:
-            x: 24
-            y: 18
-            text: NULITE
+            text: STANJA >
+            text_font: montserrat_18
+            align: CENTER
+    - obj:
+        id: hpout_card
+        x: 20
+        y: 70
+        width: 246
+        height: 76
+        bg_color: 1976635
+        border_width: 0
+        pad_all: 0
+        radius: 12
+        scrollbar_mode: 'OFF'
+        scrollable: false
+        widgets:
+        - label:
+            text: HP OUT
+            text_font: montserrat_16
+            x: 14
+            y: 8
+            text_color: 3718648
+        - label:
+            text: -- °C
             text_font: montserrat_32
+            x: 14
+            y: 30
+            id: hpout_label
+            text_color: 3718648
+    - obj:
+        id: dhw_card
+        x: 277
+        y: 70
+        width: 246
+        height: 76
+        bg_color: 1976635
+        border_width: 0
+        pad_all: 0
+        radius: 12
+        scrollbar_mode: 'OFF'
+        scrollable: false
+        widgets:
         - label:
-            id: connection_label
-            x: 300
-            y: 26
-            text: Cakam Home Assistant
-            text_font: montserrat_20
-        - obj:
-            x: 24
-            y: 78
-            width: 240
-            height: 136
-            bg_color: 0x1E293B
-            border_width: 0
-            radius: 12
-            scrollbar_mode: "OFF"
-            widgets:
-              - label:
-                  align: TOP_MID
-                  y: 8
-                  text: HP OUT
-                  text_color: 0x38BDF8
-              - label:
-                  id: hpout_label
-                  align: CENTER
-                  y: 18
-                  text: "--.- °C"
-                  text_font: montserrat_36
-        - obj:
-            x: 280
-            y: 78
-            width: 240
-            height: 136
-            bg_color: 0x1E293B
-            border_width: 0
-            radius: 12
-            scrollbar_mode: "OFF"
-            widgets:
-              - label:
-                  align: TOP_MID
-                  y: 8
-                  text: DHW
-                  text_color: 0xFB923C
-              - label:
-                  id: dhw_label
-                  align: CENTER
-                  y: 18
-                  text: "--.- °C"
-                  text_font: montserrat_36
-        - obj:
-            x: 536
-            y: 78
-            width: 240
-            height: 136
-            bg_color: 0x1E293B
-            border_width: 0
-            radius: 12
-            scrollbar_mode: "OFF"
-            widgets:
-              - label:
-                  align: TOP_MID
-                  y: 8
-                  text: TG
-                  text_color: 0xF87171
-              - label:
-                  id: tg_label
-                  align: CENTER
-                  y: 18
-                  text: "--.- °C"
-                  text_font: montserrat_36
+            text: DHW
+            text_font: montserrat_16
+            x: 14
+            y: 8
+            text_color: 16486972
         - label:
-            x: 24
-            y: 240
-            text: Nastavitev ogrevanja
+            text: -- °C
+            text_font: montserrat_32
+            x: 14
+            y: 30
+            id: dhw_label
+            text_color: 16486972
+    - obj:
+        id: tg_card
+        x: 534
+        y: 70
+        width: 246
+        height: 76
+        bg_color: 1976635
+        border_width: 0
+        pad_all: 0
+        radius: 12
+        scrollbar_mode: 'OFF'
+        scrollable: false
+        widgets:
         - label:
+            text: TG
+            text_font: montserrat_16
+            x: 14
+            y: 8
+            text_color: 16281969
+        - label:
+            text: -- °C
+            text_font: montserrat_32
+            x: 14
+            y: 30
+            id: tg_label
+            text_color: 16281969
+    - label:
+        text: 'Delovanje: ni podatka'
+        text_font: montserrat_18
+        x: 20
+        y: 157
+        id: mode_label
+        width: 510
+    - label:
+        text: 'TC: NI PODATKA'
+        text_font: montserrat_18
+        x: 548
+        y: 158
+        id: power_state_label
+        width: 232
+    - label:
+        text: 'Nastavljen nacin: ni podatka'
+        text_font: montserrat_14
+        x: 20
+        y: 182
+        id: requested_mode_label
+        width: 760
+        text_color: 9741240
+    - obj:
+        id: graph_host
+        x: 20
+        y: 210
+        width: 510
+        height: 190
+        bg_color: 1976635
+        border_width: 0
+        pad_all: 0
+        radius: 12
+        scrollbar_mode: 'OFF'
+        scrollable: false
+        widgets:
+        - label:
+            text: Temperature - zadnja ura
+            text_font: montserrat_16
+            x: 42
+            y: 9
+        - label:
+            text: °C
+            text_font: montserrat_14
+            x: 6
+            y: 11
+            text_color: 9741240
+        - label:
+            text: '100'
+            text_font: montserrat_14
+            x: 3
+            y: 28
+            id: graph_y_max
+            width: 34
+        - label:
+            text: '50'
+            text_font: montserrat_14
+            x: 3
+            y: 92
+            id: graph_y_mid
+            width: 34
+        - label:
+            text: '0'
+            text_font: montserrat_14
+            x: 3
+            y: 154
+            id: graph_y_min
+            width: 34
+        - label:
+            text: -60 min
+            text_font: montserrat_14
+            x: 42
+            y: 167
+            text_color: 9741240
+        - label:
+            text: -30 min
+            text_font: montserrat_14
+            x: 238
+            y: 167
+            text_color: 9741240
+        - label:
+            text: zdaj
+            text_font: montserrat_14
+            x: 457
+            y: 167
+            text_color: 9741240
+    - obj:
+        id: settings_card
+        x: 548
+        y: 210
+        width: 232
+        height: 190
+        bg_color: 1976635
+        border_width: 0
+        pad_all: 0
+        radius: 12
+        scrollbar_mode: 'OFF'
+        scrollable: false
+        widgets:
+        - label:
+            text: NASTAVITEV OGREVANJA
+            text_font: montserrat_14
+            x: 14
+            y: 10
+        - label:
+            text: -- °C
+            text_font: montserrat_36
+            y: 33
             id: target_label
-            x: 24
-            y: 282
-            text: "-- °C"
-            text_font: montserrat_40
+            align: TOP_MID
         - button:
             id: minus_button
-            x: 330
-            y: 246
-            width: 110
-            height: 82
+            x: 14
+            y: 86
+            width: 94
+            height: 44
             on_click:
-              - script.execute:
-                  id: adjust_heating
-                  delta: -1.0
+            - script.execute:
+                id: adjust_heating
+                delta: -1.0
             widgets:
-              - label:
-                  align: CENTER
-                  text: "-"
-                  text_font: montserrat_40
+            - label:
+                text: '-'
+                text_font: montserrat_32
+                align: CENTER
         - button:
             id: plus_button
-            x: 458
-            y: 246
-            width: 110
-            height: 82
+            x: 124
+            y: 86
+            width: 94
+            height: 44
             on_click:
-              - script.execute:
-                  id: adjust_heating
-                  delta: 1.0
+            - script.execute:
+                id: adjust_heating
+                delta: 1.0
             widgets:
-              - label:
-                  align: CENTER
-                  text: "+"
-                  text_font: montserrat_40
+            - label:
+                text: +
+                text_font: montserrat_32
+                align: CENTER
         - button:
             id: power_button
-            x: 24
-            y: 360
-            width: 544
-            height: 80
+            x: 14
+            y: 142
+            width: 204
+            height: 36
             on_click:
-              - if:
-                  condition:
-                    lambda: |-
-                      return id(panel_api).is_connected_with_state_subscription() &&
-                             (id(hp_power_state).state == "on" ||
-                              id(hp_power_state).state == "off");
-                  then:
-                    - if:
-                        condition:
-                          lambda: return id(hp_power_state).state == "on";
-                        then:
-                          - homeassistant.action:
-                              action: switch.turn_off
-                              data:
-                                entity_id: ${power_entity}
-                        else:
-                          - homeassistant.action:
-                              action: switch.turn_on
-                              data:
-                                entity_id: ${power_entity}
+            - if:
+                condition:
+                  lambda: !lambda |-
+                    return id(panel_api).is_connected_with_state_subscription() && (id(hp_power_state).state == "on" || id(hp_power_state).state == "off") && !id(power_busy);
+                then:
+                - if:
+                    condition:
+                      lambda: !lambda |-
+                        return id(hp_power_state).state == "on";
+                    then:
+                    - lvgl.widget.show: confirm_power_off
+                    else:
+                    - lvgl.widget.show: confirm_power_on
             widgets:
-              - label:
-                  id: power_label
-                  align: CENTER
-                  text: TC - ni podatka
+            - label:
+                text: 'TC: NI PODATKA'
+                text_font: montserrat_18
+                align: CENTER
+                id: power_label
+    - label:
+        text: Graf se polni po zagonu zaslona.
+        text_font: montserrat_14
+        x: 20
+        y: 410
+        id: graph_status
+        width: 760
+        text_color: 9741240
+    - label:
+        text: Vklop ali izklop TC zahteva potrditev.
+        text_font: montserrat_16
+        x: 20
+        y: 436
+        id: command_status
+        width: 760
+        text_color: 13358561
+  - id: relay_page
+    bg_color: 1054759
+    pad_all: 0
+    scrollable: false
+    widgets:
+    - label:
+        text: VENTILI IN RELEJI
+        text_font: montserrat_24
+        x: 20
+        y: 17
+    - button:
+        id: to_home
+        x: 644
+        y: 10
+        width: 136
+        height: 46
+        on_click:
+        - lvgl.page.show: home_page
+        widgets:
         - label:
-            x: 594
-            y: 262
-            text: |
-              Povezava
-              prek HA
-            text_font: montserrat_20
+            text: < OSNOVNO
+            text_font: montserrat_18
+            align: CENTER
+    - obj:
+        id: relay1_card
+        x: 20
+        y: 72
+        width: 370
+        height: 75
+        bg_color: 1976635
+        border_width: 0
+        pad_all: 0
+        radius: 12
+        scrollbar_mode: 'OFF'
+        scrollable: false
+        widgets:
         - label:
-            x: 594
-            y: 368
-            text: |
-              Ukazi sledijo
-              povratnemu
-              stanju iz HA.
+            text: R1  Crpalka GEO
             text_font: montserrat_16
-
-# Prikazuj samo potrjena stanja; ob izgubi povezave skrij zadnje vrednosti.
+            x: 14
+            y: 8
+        - label:
+            text: NI PODATKA
+            text_font: montserrat_20
+            x: 14
+            y: 34
+            id: relay1_label
+            text_color: 16498468
+        - obj:
+            id: relay1_indicator
+            x: 334
+            y: 28
+            width: 18
+            height: 18
+            radius: 9
+            bg_color: 16498468
+            border_width: 0
+            pad_all: 0
+            clickable: false
+    - obj:
+        id: relay2_card
+        x: 410
+        y: 72
+        width: 370
+        height: 75
+        bg_color: 1976635
+        border_width: 0
+        pad_all: 0
+        radius: 12
+        scrollbar_mode: 'OFF'
+        scrollable: false
+        widgets:
+        - label:
+            text: R2  Crpalka AC
+            text_font: montserrat_16
+            x: 14
+            y: 8
+        - label:
+            text: NI PODATKA
+            text_font: montserrat_20
+            x: 14
+            y: 34
+            id: relay2_label
+            text_color: 16498468
+        - obj:
+            id: relay2_indicator
+            x: 334
+            y: 28
+            width: 18
+            height: 18
+            radius: 9
+            bg_color: 16498468
+            border_width: 0
+            pad_all: 0
+            clickable: false
+    - obj:
+        id: relay3_card
+        x: 20
+        y: 155
+        width: 370
+        height: 75
+        bg_color: 1976635
+        border_width: 0
+        pad_all: 0
+        radius: 12
+        scrollbar_mode: 'OFF'
+        scrollable: false
+        widgets:
+        - label:
+            text: R3  Rezerva
+            text_font: montserrat_16
+            x: 14
+            y: 8
+        - label:
+            text: NI PODATKA
+            text_font: montserrat_20
+            x: 14
+            y: 34
+            id: relay3_label
+            text_color: 16498468
+        - obj:
+            id: relay3_indicator
+            x: 334
+            y: 28
+            width: 18
+            height: 18
+            radius: 9
+            bg_color: 16498468
+            border_width: 0
+            pad_all: 0
+            clickable: false
+    - obj:
+        id: relay4_card
+        x: 410
+        y: 155
+        width: 370
+        height: 75
+        bg_color: 1976635
+        border_width: 0
+        pad_all: 0
+        radius: 12
+        scrollbar_mode: 'OFF'
+        scrollable: false
+        widgets:
+        - label:
+            text: R4  Rezerva
+            text_font: montserrat_16
+            x: 14
+            y: 8
+        - label:
+            text: NI PODATKA
+            text_font: montserrat_20
+            x: 14
+            y: 34
+            id: relay4_label
+            text_color: 16498468
+        - obj:
+            id: relay4_indicator
+            x: 334
+            y: 28
+            width: 18
+            height: 18
+            radius: 9
+            bg_color: 16498468
+            border_width: 0
+            pad_all: 0
+            clickable: false
+    - obj:
+        id: relay5_card
+        x: 20
+        y: 238
+        width: 370
+        height: 75
+        bg_color: 1976635
+        border_width: 0
+        pad_all: 0
+        radius: 12
+        scrollbar_mode: 'OFF'
+        scrollable: false
+        widgets:
+        - label:
+            text: R5  Ventil DHW
+            text_font: montserrat_16
+            x: 14
+            y: 8
+        - label:
+            text: NI PODATKA
+            text_font: montserrat_20
+            x: 14
+            y: 34
+            id: relay5_label
+            text_color: 16498468
+        - obj:
+            id: relay5_indicator
+            x: 334
+            y: 28
+            width: 18
+            height: 18
+            radius: 9
+            bg_color: 16498468
+            border_width: 0
+            pad_all: 0
+            clickable: false
+    - obj:
+        id: relay6_card
+        x: 410
+        y: 238
+        width: 370
+        height: 75
+        bg_color: 1976635
+        border_width: 0
+        pad_all: 0
+        radius: 12
+        scrollbar_mode: 'OFF'
+        scrollable: false
+        widgets:
+        - label:
+            text: R6  Ventil konvektorji
+            text_font: montserrat_16
+            x: 14
+            y: 8
+        - label:
+            text: NI PODATKA
+            text_font: montserrat_20
+            x: 14
+            y: 34
+            id: relay6_label
+            text_color: 16498468
+        - obj:
+            id: relay6_indicator
+            x: 334
+            y: 28
+            width: 18
+            height: 18
+            radius: 9
+            bg_color: 16498468
+            border_width: 0
+            pad_all: 0
+            clickable: false
+    - obj:
+        id: relay7_card
+        x: 20
+        y: 321
+        width: 370
+        height: 75
+        bg_color: 1976635
+        border_width: 0
+        pad_all: 0
+        radius: 12
+        scrollbar_mode: 'OFF'
+        scrollable: false
+        widgets:
+        - label:
+            text: R7  Ventil radiatorji
+            text_font: montserrat_16
+            x: 14
+            y: 8
+        - label:
+            text: NI PODATKA
+            text_font: montserrat_20
+            x: 14
+            y: 34
+            id: relay7_label
+            text_color: 16498468
+        - obj:
+            id: relay7_indicator
+            x: 334
+            y: 28
+            width: 18
+            height: 18
+            radius: 9
+            bg_color: 16498468
+            border_width: 0
+            pad_all: 0
+            clickable: false
+    - obj:
+        id: relay8_card
+        x: 410
+        y: 321
+        width: 370
+        height: 75
+        bg_color: 1976635
+        border_width: 0
+        pad_all: 0
+        radius: 12
+        scrollbar_mode: 'OFF'
+        scrollable: false
+        widgets:
+        - label:
+            text: R8  Ventil HP/TG
+            text_font: montserrat_16
+            x: 14
+            y: 8
+        - label:
+            text: NI PODATKA
+            text_font: montserrat_20
+            x: 14
+            y: 34
+            id: relay8_label
+            text_color: 16498468
+        - obj:
+            id: relay8_indicator
+            x: 334
+            y: 28
+            width: 18
+            height: 18
+            radius: 9
+            bg_color: 16498468
+            border_width: 0
+            pad_all: 0
+            clickable: false
+    - label:
+        text: Stanje releja predstavlja ukaz; polozaj ventila ni merjen.
+        text_font: montserrat_14
+        x: 20
+        y: 414
+        width: 760
+        text_color: 9741240
+    - label:
+        text: Cakam Home Assistant
+        text_font: montserrat_16
+        x: 20
+        y: 440
+        id: relay_connection_label
+        width: 760
 interval:
-  - interval: 1s
-    then:
-      - lvgl.label.update:
-          id: connection_label
-          text: !lambda |-
-            return std::string(id(panel_api).is_connected_with_state_subscription()
-              ? "Home Assistant povezan" : "BREZ POVEZAVE S HA");
-      - lvgl.label.update:
-          id: hpout_label
-          text: !lambda |-
-            if (!id(panel_api).is_connected_with_state_subscription() || !std::isfinite(id(t_hpout).state))
-              return std::string("-- °C");
-            return str_sprintf("%.1f °C", id(t_hpout).state);
-      - lvgl.label.update:
-          id: dhw_label
-          text: !lambda |-
-            if (!id(panel_api).is_connected_with_state_subscription() || !std::isfinite(id(t_dhw).state))
-              return std::string("-- °C");
-            return str_sprintf("%.1f °C", id(t_dhw).state);
-      - lvgl.label.update:
-          id: tg_label
-          text: !lambda |-
-            if (!id(panel_api).is_connected_with_state_subscription() || !std::isfinite(id(t_tg).state))
-              return std::string("-- °C");
-            return str_sprintf("%.1f °C", id(t_tg).state);
-      - lvgl.label.update:
-          id: target_label
-          text: !lambda |-
-            if (!id(panel_api).is_connected_with_state_subscription() || !std::isfinite(id(heating_target).state))
-              return std::string("-- °C");
-            return str_sprintf("%.0f °C", id(heating_target).state);
-      - lvgl.label.update:
-          id: power_label
-          text: !lambda |-
-            if (!id(panel_api).is_connected_with_state_subscription()) return std::string("TC - brez povezave");
-            if (id(hp_power_state).state == "on") return std::string("TC VKLOPLJENA / IZKLOPI");
-            if (id(hp_power_state).state == "off") return std::string("TC IZKLOPLJENA / VKLOPI");
-            return std::string("TC - ni podatka");
-      - lvgl.widget.update:
-          id: power_button
-          state:
-            disabled: !lambda |-
-              return !id(panel_api).is_connected_with_state_subscription() ||
-                     (id(hp_power_state).state != "on" && id(hp_power_state).state != "off");
-      - lvgl.widget.update:
-          id: [minus_button, plus_button]
-          state:
-            disabled: !lambda |-
-              return !id(panel_api).is_connected_with_state_subscription() ||
-                     !std::isfinite(id(heating_target).state);
+- interval: 1s
+  then:
+  - script.execute: refresh_ui
+- interval: 30s
+  then:
+  - script.execute: sample_temperature_chart
