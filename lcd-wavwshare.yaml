@@ -1,18 +1,10 @@
-
-  # Osnovni Nulite HMI: Waveshare ESP32-S3-Touch-LCD-4.3B-BOX.
-# Pot podatkov: zaslon <-> Home Assistant <-> nl-waveshare <-> Nulite.
-# To je polna, samostojna konfiguracija NOVE naprave, ne dodatek nl-waveshare.
-# Priporoceno: ESPHome 2026.9.1 ali novejsi.
-# PREVERI vseh 5 entity_id v HA: Nastavitve > Naprave in storitve > Entitete.
-# Prve tri so iz obstojecega panela; zadnji dve sta primera imen.
-# HA: pri integraciji tega zaslona omogoci izvajanje Home Assistant dejanj.
-# Krmiljenje potrebuje delujoc HA. Varnostna logika ostane v glavnem krmilniku.
+# Test zaslona Waveshare ESP32-S3-Touch-LCD-4.3B-BOX.
+# Napis se prikaze brez povezave s Home Assistantom.
 
 substitutions:
   hpout_entity: sensor.nulite_krmilnik_t_hpout
   dhw_entity: sensor.nulite_krmilnik_t_dhw
   tg_entity: sensor.nulite_krmilnik_t_tg
-  # Primera: prilagodi dejanskima imenoma entitet iz nl-waveshare!
   power_entity: switch.nl_waveshare_nl_vklop
   heating_target_entity: number.nl_waveshare_nl_ct_ogrevanje
 
@@ -36,7 +28,6 @@ logger:
   level: DEBUG
   baud_rate: 0
 
-# V produkciji lahko dodas lasten api.encryption.key.
 api:
   id: panel_api
   reboot_timeout: 0s
@@ -52,7 +43,6 @@ wifi:
     password: "iusuxWJmS3Be"
 
 captive_portal:
-
 
 i2c:
   id: lcd_i2c
@@ -75,34 +65,47 @@ switch:
       number: 2
       mode: OUTPUT
 
-# Razporeditev RGB pinov preverjena za 4.3B, tudi izvedbo BOX.
 display:
   - platform: mipi_rgb
     model: RPI
     id: lcd
+
     dimensions:
       width: 800
       height: 480
+
     color_order: RGB
     pclk_frequency: 16MHz
     pclk_inverted: true
+
     de_pin: GPIO5
+
     hsync_pin:
       number: GPIO46
       ignore_strapping_warning: true
+
     vsync_pin:
       number: GPIO3
       ignore_strapping_warning: true
+
     pclk_pin: GPIO7
+
     hsync_back_porch: 30
     hsync_front_porch: 210
     hsync_pulse_width: 30
+
     vsync_back_porch: 4
     vsync_front_porch: 4
     vsync_pulse_width: 4
 
     data_pins:
-      red: [GPIO1, GPIO2, GPIO42, GPIO41, GPIO40]
+      red:
+        - GPIO1
+        - GPIO2
+        - GPIO42
+        - GPIO41
+        - GPIO40
+
       green:
         - GPIO39
         - number: GPIO0
@@ -112,7 +115,28 @@ display:
         - GPIO48
         - GPIO47
         - GPIO21
-      blue: [GPIO14, GPIO38, GPIO18, GPIO17, GPIO10]
+
+      blue:
+        - GPIO14
+        - GPIO38
+        - GPIO18
+        - GPIO17
+        - GPIO10
 
     update_interval: never
     auto_clear_enabled: false
+
+lvgl:
+  displays: [lcd]
+  default_font: montserrat_32
+  buffer_size: 25%
+
+  pages:
+    - id: test_page
+      bg_color: 0x101827
+
+      widgets:
+        - label:
+            align: CENTER
+            text: "NULITE - ZASLON DELUJE"
+            text_color: 0xFFFFFF
