@@ -1,15 +1,12 @@
 # ============================================================
 # Nulite HMI - Waveshare ESP32-S3-Touch-LCD-4.3B-BOX
-# Zaslon <-> Home Assistant <-> nl-waveshare <-> Nulite
 # ============================================================
 
 substitutions:
-  # --- Nulite krmilnik ---
   hpout_entity: sensor.nulite_krmilnik_t_hpout
   dhw_entity: sensor.nulite_krmilnik_t_dhw
   tg_entity: sensor.nulite_krmilnik_t_tg
 
-  # --- NL toplotna črpalka (ESPHome nl-waveshare) ---
   power_entity: switch.nl_waveshare_nl_vklop
   heating_target_entity: number.nl_waveshare_nl_ct_ogrevanje
   dhw_target_entity: number.nl_waveshare_nl_ct_dhw
@@ -17,7 +14,6 @@ substitutions:
   requested_mode_entity: select.nl_waveshare_nl_nastavljen_nacin
   mode_entity: sensor.nl_waveshare_nl_trenutni_nacin
 
-  # --- Releji / ventili (format nlw_nl_*) ---
   relay1_entity: switch.nlw_nl_crpalka_geo
   relay2_entity: switch.nlw_nl_crpalka_ac
   relay3_entity: switch.nlw_nl_rele_3_rezerva
@@ -27,7 +23,6 @@ substitutions:
   relay7_entity: switch.nlw_nl_ventil_radiatorji
   relay8_entity: switch.nlw_nl_ventil_hp_tg
 
-  # --- Stanje sistema ---
   err_state_entity: sensor.nl_waveshare_nl_stanje_napake
   err_codes_entity: sensor.nl_waveshare_nl_kode_napak
   err_active_entity: binary_sensor.nl_waveshare_nl_aktivna_napaka
@@ -46,11 +41,13 @@ substitutions:
   defrost_entity: binary_sensor.nl_waveshare_nl_odtaljevanje
   steril_entity: binary_sensor.nl_waveshare_nl_sterilizacija
 
-  # --- Vreme (template senzorji v HA - glej komentar na koncu) ---
   weather_temp_entity: sensor.vreme_temperatura
   weather_cond_entity: sensor.vreme_stanje
   weather_hum_entity: sensor.vreme_vlaga
   weather_wind_entity: sensor.vreme_veter
+  weather_press_entity: sensor.vreme_tlak
+  weather_prec_entity: sensor.vreme_padavine
+  weather_forecast_entity: sensor.vreme_napoved_6_dni
 
 # ============================================================
 esphome:
@@ -242,6 +239,14 @@ sensor:
     id: s_weather_wind
     entity_id: ${weather_wind_entity}
     internal: true
+  - platform: homeassistant
+    id: s_weather_press
+    entity_id: ${weather_press_entity}
+    internal: true
+  - platform: homeassistant
+    id: s_weather_prec
+    entity_id: ${weather_prec_entity}
+    internal: true
 
 text_sensor:
   - platform: homeassistant
@@ -299,6 +304,10 @@ text_sensor:
   - platform: homeassistant
     id: ts_weather_cond
     entity_id: ${weather_cond_entity}
+    internal: true
+  - platform: homeassistant
+    id: ts_forecast
+    entity_id: ${weather_forecast_entity}
     internal: true
 
 binary_sensor:
@@ -470,7 +479,6 @@ script:
           id(auto_return_ms) = 0;
       - lvgl.page.show: home_page
 
-  # ---------- Graf ----------
   - id: init_temperature_chart
     mode: single
     then:
@@ -569,11 +577,15 @@ script:
           lv_obj_set_style_bg_color(id(home_power_strip), lv_color_hex(power_on ? 0xFACC15 : 0x334155), LV_PART_MAIN);
           for (auto *l : {id(home_power_icon), id(home_nl_power)})
             lv_obj_set_style_text_color(l, lv_color_hex(power_on ? 0x1F2937 : 0xCBD5E1), LV_PART_MAIN);
-          text(id(home_current_mode), known(id(current_mode).state) ? id(current_mode).state : std::string("Ni podatka"));
-          text(id(home_requested_mode), known(id(requested_mode).state) ? id(requested_mode).state : std::string("Ni podatka"));
+
+          std::string mode_line;
+          if (known(id(current_mode).state)) mode_line = id(current_mode).state;
+          else if (known(id(requested_mode).state)) mode_line = id(requested_mode).state;
+          else mode_line = "Ni podatka";
+          text(id(home_mode_unified), mode_line);
 
           // --- Nastavitve ---
-          text(id(settings_mode_label), id(draft_mode).empty() ? std::string("Nacin: ni podatka") : std::string("Nacin: ") + id(draft_mode));
+          text(id(settings_mode_label), id(draft_mode).empty() ? std::string("Način: ni podatka") : std::string("Način: ") + id(draft_mode));
           text(id(settings_power_label), !id(draft_power_known) ? "NL: NI PODATKA" : id(draft_power) ? "NL: VKLOP" : "NL: IZKLOP");
           lv_obj_set_style_bg_color(id(settings_power_button), lv_color_hex(id(draft_power_known) && id(draft_power) ? 0xFACC15 : 0x334155), LV_PART_MAIN);
           for (auto *l : {id(settings_power_icon), id(settings_power_label)})
@@ -644,7 +656,7 @@ script:
           relay(id(relay7_state).state, id(relay7_label), id(relay7_indicator));
           relay(id(relay8_state).state, id(relay8_label), id(relay8_indicator));
 
-          // --- Status stran (z imeni) ---
+          // --- Status stran ---
           text(id(status_err_label), !ha ? "BREZ PODATKA" : (ha && id(bs_err_active).state) ? "AKTIVNA NAPAKA" : "BREZ NAPAK");
           lv_obj_set_style_text_color(id(status_err_label), lv_color_hex(!ha ? 0xFBBF24 : id(bs_err_active).state ? 0xF87171 : 0x4ADE80), LV_PART_MAIN);
           lv_obj_set_style_bg_color(id(status_err_indicator), lv_color_hex(!ha ? 0xFBBF24 : id(bs_err_active).state ? 0xF87171 : 0x4ADE80), LV_PART_MAIN);
@@ -674,11 +686,64 @@ script:
           text(id(status_defrost), !ha ? "Odtaljevanje: --" : id(bs_defrost).state ? "Odtaljevanje: AKTIVNO" : "Odtaljevanje: miruje");
           text(id(status_steril),  !ha ? "Sterilizacija: --" : id(bs_steril).state  ? "Sterilizacija: AKTIVNA" : "Sterilizacija: miruje");
 
-          // --- Vreme (z imeni) ---
+          // --- Vreme ---
           text(id(weather_temp), ha && std::isfinite(id(s_weather_temp).state) ? str_sprintf("%.1f °C", id(s_weather_temp).state) : std::string("-- °C"));
           text(id(weather_cond), known(id(ts_weather_cond).state) ? id(ts_weather_cond).state : std::string("--"));
           text(id(weather_hum),  ha && std::isfinite(id(s_weather_hum).state)  ? str_sprintf("Vlaga: %.0f %%",   id(s_weather_hum).state)  : std::string("Vlaga: -- %"));
-          text(id(weather_wind), ha && std::isfinite(id(s_weather_wind).state) ? str_sprintf("Veter: %.0f km/h", id(s_weather_wind).state) : std::string("Veter: -- km/h"));
+          text(id(weather_wind), ha && std::isfinite(id(s_weather_wind).state) ? str_sprintf("Veter: %.1f km/h", id(s_weather_wind).state) : std::string("Veter: -- km/h"));
+          text(id(weather_press), ha && std::isfinite(id(s_weather_press).state) ? str_sprintf("Tlak: %.1f hPa", id(s_weather_press).state) : std::string("Tlak: -- hPa"));
+          text(id(weather_prec), ha && std::isfinite(id(s_weather_prec).state) ? str_sprintf("Padavine: %.1f mm", id(s_weather_prec).state) : std::string("Padavine: -- mm"));
+
+          // 6-dnevna napoved iz stringa "Dan|cond|hi|lo;Dan|cond|hi|lo;..."
+          {
+            std::string raw = id(ts_forecast).state;
+            // razbij po ';'
+            std::vector<std::string> day_tokens;
+            std::string cur;
+            for (char c : raw) { if (c == ';') { day_tokens.push_back(cur); cur.clear(); } else cur += c; }
+            if (!cur.empty()) day_tokens.push_back(cur);
+
+            lv_obj_t *dn_arr[6]   = {id(fc_dn_0), id(fc_dn_1), id(fc_dn_2), id(fc_dn_3), id(fc_dn_4), id(fc_dn_5)};
+            lv_obj_t *ic_arr[6]   = {id(fc_ic_0), id(fc_ic_1), id(fc_ic_2), id(fc_ic_3), id(fc_ic_4), id(fc_ic_5)};
+            lv_obj_t *hi_arr[6]   = {id(fc_hi_0), id(fc_hi_1), id(fc_hi_2), id(fc_hi_3), id(fc_hi_4), id(fc_hi_5)};
+            lv_obj_t *lo_arr[6]   = {id(fc_lo_0), id(fc_lo_1), id(fc_lo_2), id(fc_lo_3), id(fc_lo_4), id(fc_lo_5)};
+
+            for (int i = 0; i < 6; i++) {
+              std::string dn = "--", cd = "--";
+              int hi = 0, lo = 0;
+              if (i < (int)day_tokens.size()) {
+                std::vector<std::string> parts;
+                std::string p;
+                for (char c : day_tokens[i]) { if (c == '|') { parts.push_back(p); p.clear(); } else p += c; }
+                if (!p.empty()) parts.push_back(p);
+                if (parts.size() == 4) {
+                  dn = parts[0]; cd = parts[1];
+                  hi = atoi(parts[2].c_str());
+                  lo = atoi(parts[3].c_str());
+                }
+              }
+              std::string icon = "\U000F0590";             // cloudy (privzeto)
+              if      (cd == "sunny")           icon = "\U000F0599";
+              else if (cd == "clear-night")     icon = "\U000F0594";
+              else if (cd == "partlycloudy")    icon = "\U000F0595";
+              else if (cd == "cloudy")          icon = "\U000F0590";
+              else if (cd == "fog")             icon = "\U000F0591";
+              else if (cd == "rainy")           icon = "\U000F0597";
+              else if (cd == "pouring")         icon = "\U000F0596";
+              else if (cd == "snowy")           icon = "\U000F0598";
+              else if (cd == "snowy-rainy")     icon = "\U000F0598";
+              else if (cd == "lightning")       icon = "\U000F0593";
+              else if (cd == "lightning-rainy") icon = "\U000F0593";
+              else if (cd == "hail")            icon = "\U000F0592";
+              else if (cd == "windy")           icon = "\U000F059D";
+              else if (cd == "windy-variant")   icon = "\U000F059D";
+
+              lv_label_set_text(dn_arr[i], dn.c_str());
+              lv_label_set_text(ic_arr[i], icon.c_str());
+              lv_label_set_text(hi_arr[i], str_sprintf("%d°", hi).c_str());
+              lv_label_set_text(lo_arr[i], str_sprintf("%d°", lo).c_str());
+            }
+          }
 
       - if:
           condition:
@@ -741,7 +806,6 @@ script:
                 - confirm_power_off
             - lvgl.page.show: home_page
 
-  # ---------- Urejanje ----------
   - id: edit_heating
     mode: single
     parameters:
@@ -933,7 +997,6 @@ script:
       - lambda: !lambda |-
           ++id(write_token);
 
-  # ---------- Shrani vse ----------
   - id: save_settings
     mode: single
     then:
@@ -957,7 +1020,6 @@ script:
                 id(settings_status) = "Shranjujem ...";
             - script.execute: refresh_ui
 
-            # heating
             - if:
                 condition:
                   lambda: !lambda 'return !id(save_failed) && id(dirty_heating);'
@@ -981,7 +1043,6 @@ script:
                       else:
                         - lambda: !lambda 'id(save_failed) = true;'
 
-            # dhw
             - if:
                 condition:
                   lambda: !lambda 'return !id(save_failed) && id(dirty_dhw);'
@@ -1005,7 +1066,6 @@ script:
                       else:
                         - lambda: !lambda 'id(save_failed) = true;'
 
-            # cooling
             - if:
                 condition:
                   lambda: !lambda 'return !id(save_failed) && id(dirty_cooling);'
@@ -1029,7 +1089,6 @@ script:
                       else:
                         - lambda: !lambda 'id(save_failed) = true;'
 
-            # mode
             - if:
                 condition:
                   lambda: !lambda 'return !id(save_failed) && id(dirty_mode);'
@@ -1053,7 +1112,6 @@ script:
                       else:
                         - lambda: !lambda 'id(save_failed) = true;'
 
-            # power
             - if:
                 condition:
                   lambda: !lambda 'return !id(save_failed) && id(dirty_power);'
@@ -1139,16 +1197,58 @@ interval:
 # Pisave
 # ============================================================
 font:
+  - file: "gfonts://Montserrat"
+    id: ms_14
+    size: 14
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - file: "gfonts://Montserrat"
+    id: ms_16
+    size: 16
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - file: "gfonts://Montserrat"
+    id: ms_18
+    size: 18
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - file: "gfonts://Montserrat"
+    id: ms_20
+    size: 20
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - file: "gfonts://Montserrat"
+    id: ms_22
+    size: 22
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - file: "gfonts://Montserrat"
+    id: ms_28
+    size: 28
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - file: "gfonts://Montserrat"
+    id: ms_32
+    size: 32
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - file: "gfonts://Montserrat"
+    id: ms_36
+    size: 36
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+
+  # MDI ikone - osnovne + vremenske
   - file: https://raw.githubusercontent.com/Templarian/MaterialDesign-Webfont/v7.4.47/fonts/materialdesignicons-webfont.ttf
     id: mdi_30
     size: 30
     bpp: 4
-    glyphs: ["󰔏","󰖌","󰈸","󰐥","󰜗","󰖐"]
+    glyphs: ["󰔏","󰖌","󰈸","󰐥","󰜗","󰖐","󰖙","󰖔","󰖕","󰖑","󰖗","󰖖","󰖘","󰖓","󰖒","󰖝"]
   - file: https://raw.githubusercontent.com/Templarian/MaterialDesign-Webfont/v7.4.47/fonts/materialdesignicons-webfont.ttf
     id: mdi_48
     size: 48
     bpp: 4
-    glyphs: ["󰔏","󰖌","󰈸","󰐥","󰜗","󰖐"]
+    glyphs: ["󰔏","󰖌","󰈸","󰐥","󰜗","󰖐","󰖙","󰖔","󰖕","󰖑","󰖗","󰖖","󰖘","󰖓","󰖒","󰖝"]
 
 # ============================================================
 # LVGL
@@ -1160,9 +1260,8 @@ lvgl:
     - touchscreen_id: touch
       long_press_time: 2000ms
       long_press_repeat_time: 2000ms
-  default_font: montserrat_20
+  default_font: ms_22
   buffer_size: 25%
-  
   theme:
     label:
       text_color: 15857145
@@ -1176,8 +1275,8 @@ lvgl:
 
   msgboxes:
     - id: confirm_power_on
-      title: { text: Potrditev SAVE in vklopa NL, text_color: 15857145 }
-      body:  { text: Shranim spremembe in vklopim Nulite?, text_color: 15857145 }
+      title: { text: "Potrditev SAVE in vklopa NL", text_color: 15857145 }
+      body:  { text: "Shranim spremembe in vklopim Nulite?", text_color: 15857145 }
       bg_color: 1976635
       width: 460
       close_button: true
@@ -1195,8 +1294,8 @@ lvgl:
             - lvgl.widget.hide: confirm_power_on
             - script.execute: save_settings
     - id: confirm_power_off
-      title: { text: Potrditev SAVE in izklopa NL, text_color: 15857145 }
-      body:  { text: Shranim spremembe in izklopim Nulite?, text_color: 15857145 }
+      title: { text: "Potrditev SAVE in izklopa NL", text_color: 15857145 }
+      body:  { text: "Shranim spremembe in izklopim Nulite?", text_color: 15857145 }
       bg_color: 1976635
       width: 460
       close_button: true
@@ -1223,14 +1322,14 @@ lvgl:
       pad_all: 0
       scrollable: false
       widgets:
-        - label: { text: NULITE, text_font: montserrat_32, x: 20, y: 12, gesture_bubble: true, scrollable: false }
+        - label: { text: OGREVANJE, text_font: ms_36, x: 20, y: 8, gesture_bubble: true, scrollable: false }
         - label:
             id: connection_label
-            text: Cakam Home Assistant
-            text_font: montserrat_16
-            x: 155
-            y: 23
-            width: 300
+            text: Čakam Home Assistant
+            text_font: ms_18
+            x: 230
+            y: 22
+            width: 230
             gesture_bubble: true
             scrollable: false
         - button:
@@ -1243,7 +1342,7 @@ lvgl:
               - script.execute: arm_return
               - lvgl.page.show: status_page
             widgets:
-              - label: { text: STANJE, text_font: montserrat_14, align: CENTER, gesture_bubble: true, scrollable: false }
+              - label: { text: STANJE, text_font: ms_16, align: CENTER, gesture_bubble: true, scrollable: false }
         - button:
             id: to_weather
             x: 574
@@ -1254,7 +1353,7 @@ lvgl:
               - script.execute: arm_return
               - lvgl.page.show: weather_page
             widgets:
-              - label: { text: VREME, text_font: montserrat_14, align: CENTER, gesture_bubble: true, scrollable: false }
+              - label: { text: VREME, text_font: ms_16, align: CENTER, gesture_bubble: true, scrollable: false }
         - button:
             id: to_relays
             x: 678
@@ -1265,7 +1364,7 @@ lvgl:
               - script.execute: arm_return
               - lvgl.page.show: relay_page
             widgets:
-              - label: { text: RELEJI >, text_font: montserrat_14, align: CENTER, gesture_bubble: true, scrollable: false }
+              - label: { text: RELEJI >, text_font: ms_16, align: CENTER, gesture_bubble: true, scrollable: false }
 
         - obj:
             id: hpout_card
@@ -1280,9 +1379,9 @@ lvgl:
             scrollbar_mode: 'OFF'
             scrollable: false
             widgets:
-              - label: { text: HP OUT, x: 70, y: 11, text_font: montserrat_16, text_color: 3718648, gesture_bubble: true, scrollable: false }
+              - label: { text: HP OUT, x: 70, y: 11, text_font: ms_18, text_color: 3718648, gesture_bubble: true, scrollable: false }
               - label: { text: "󰔏", x: 10, y: 19, text_font: mdi_48, text_color: 3718648, width: 52, height: 54, gesture_bubble: true, scrollable: false }
-              - label: { id: hpout_label, text: "-- °C", x: 70, y: 36, text_font: montserrat_28, text_color: 3718648, width: 154, gesture_bubble: true, scrollable: false }
+              - label: { id: hpout_label, text: "-- °C", x: 70, y: 36, text_font: ms_32, text_color: 3718648, width: 154, gesture_bubble: true, scrollable: false }
         - obj:
             id: dhw_card
             x: 284
@@ -1296,9 +1395,9 @@ lvgl:
             scrollbar_mode: 'OFF'
             scrollable: false
             widgets:
-              - label: { text: DHW, x: 70, y: 11, text_font: montserrat_16, text_color: 16486972, gesture_bubble: true, scrollable: false }
+              - label: { text: DHW, x: 70, y: 11, text_font: ms_18, text_color: 16486972, gesture_bubble: true, scrollable: false }
               - label: { text: "󰖌", x: 10, y: 19, text_font: mdi_48, text_color: 16486972, width: 52, height: 54, gesture_bubble: true, scrollable: false }
-              - label: { id: dhw_label, text: "-- °C", x: 70, y: 36, text_font: montserrat_28, text_color: 16486972, width: 154, gesture_bubble: true, scrollable: false }
+              - label: { id: dhw_label, text: "-- °C", x: 70, y: 36, text_font: ms_32, text_color: 16486972, width: 154, gesture_bubble: true, scrollable: false }
         - obj:
             id: tg_card
             x: 548
@@ -1312,9 +1411,9 @@ lvgl:
             scrollbar_mode: 'OFF'
             scrollable: false
             widgets:
-              - label: { text: TG, x: 70, y: 11, text_font: montserrat_16, text_color: 16281969, gesture_bubble: true, scrollable: false }
+              - label: { text: TG, x: 70, y: 11, text_font: ms_18, text_color: 16281969, gesture_bubble: true, scrollable: false }
               - label: { text: "󰈸", x: 10, y: 19, text_font: mdi_48, text_color: 16281969, width: 52, height: 54, gesture_bubble: true, scrollable: false }
-              - label: { id: tg_label, text: "-- °C", x: 70, y: 36, text_font: montserrat_28, text_color: 16281969, width: 154, gesture_bubble: true, scrollable: false }
+              - label: { id: tg_label, text: "-- °C", x: 70, y: 36, text_font: ms_32, text_color: 16281969, width: 154, gesture_bubble: true, scrollable: false }
 
         - obj:
             id: graph_host
@@ -1329,14 +1428,14 @@ lvgl:
             scrollbar_mode: 'OFF'
             scrollable: false
             widgets:
-              - label: { text: Temperature - zadnja ura, text_font: montserrat_16, x: 42, y: 9, gesture_bubble: true, scrollable: false }
-              - label: { text: "°C", text_font: montserrat_14, x: 6, y: 11, text_color: 9741240, gesture_bubble: true, scrollable: false }
-              - label: { id: graph_y_max, text: "100", text_font: montserrat_14, x: 3, y: 28, width: 34, gesture_bubble: true, scrollable: false }
-              - label: { id: graph_y_mid, text: "50",  text_font: montserrat_14, x: 3, y: 128, width: 34, gesture_bubble: true, scrollable: false }
-              - label: { id: graph_y_min, text: "0",   text_font: montserrat_14, x: 3, y: 227, width: 34, gesture_bubble: true, scrollable: false }
-              - label: { text: "-60 min", text_font: montserrat_14, x: 42, y: 246, text_color: 9741240, gesture_bubble: true, scrollable: false }
-              - label: { text: "-30 min", text_font: montserrat_14, x: 238, y: 246, text_color: 9741240, gesture_bubble: true, scrollable: false }
-              - label: { text: "zdaj",   text_font: montserrat_14, x: 457, y: 246, text_color: 9741240, gesture_bubble: true, scrollable: false }
+              - label: { text: "Temperature - zadnja ura", text_font: ms_18, x: 42, y: 9, gesture_bubble: true, scrollable: false }
+              - label: { text: "°C", text_font: ms_16, x: 6, y: 11, text_color: 9741240, gesture_bubble: true, scrollable: false }
+              - label: { id: graph_y_max, text: "100", text_font: ms_16, x: 3, y: 28, width: 34, gesture_bubble: true, scrollable: false }
+              - label: { id: graph_y_mid, text: "50",  text_font: ms_16, x: 3, y: 128, width: 34, gesture_bubble: true, scrollable: false }
+              - label: { id: graph_y_min, text: "0",   text_font: ms_16, x: 3, y: 227, width: 34, gesture_bubble: true, scrollable: false }
+              - label: { text: "-60 min", text_font: ms_16, x: 42, y: 246, text_color: 9741240, gesture_bubble: true, scrollable: false }
+              - label: { text: "-30 min", text_font: ms_16, x: 238, y: 246, text_color: 9741240, gesture_bubble: true, scrollable: false }
+              - label: { text: "zdaj",   text_font: ms_16, x: 457, y: 246, text_color: 9741240, gesture_bubble: true, scrollable: false }
 
         - button:
             id: settings_card
@@ -1351,9 +1450,9 @@ lvgl:
             on_long_press:
               - script.execute: open_settings
             widgets:
-              - label: { text: NULITE, x: 14, y: 15, text_font: montserrat_20, gesture_bubble: true, scrollable: false }
-              - label: { text: ">",     x: 204, y: 15, text_font: montserrat_20, text_color: 9741240, gesture_bubble: true, scrollable: false }
-              - label: { text: "PRIDRZI 2s", x: 14, y: 244, text_font: montserrat_12, text_color: 9741240, gesture_bubble: true, scrollable: false }
+              - label: { text: NULITE, x: 14, y: 15, text_font: ms_22, gesture_bubble: true, scrollable: false }
+              - label: { text: ">",     x: 204, y: 15, text_font: ms_22, text_color: 9741240, gesture_bubble: true, scrollable: false }
+              - label: { text: "PRIDRŽI 2s", x: 14, y: 246, text_font: ms_14, text_color: 9741240, gesture_bubble: true, scrollable: false }
               - obj:
                   id: home_power_strip
                   x: 14
@@ -1367,11 +1466,9 @@ lvgl:
                   scrollable: false
                   widgets:
                     - label: { id: home_power_icon, text: "󰐥", x: 8, y: 6, text_font: mdi_48, width: 52, height: 54, text_color: 13358561, gesture_bubble: true, scrollable: false }
-                    - label: { id: home_nl_power, text: NI PODATKA, x: 64, y: 23, text_font: montserrat_16, width: 132, gesture_bubble: true, scrollable: false }
-              - label: { text: DELOVANJE, x: 14, y: 124, text_font: montserrat_12, text_color: 9741240, gesture_bubble: true, scrollable: false }
-              - label: { id: home_current_mode,   text: --, x: 14, y: 143, text_font: montserrat_18, width: 204, height: 42, gesture_bubble: true, scrollable: false }
-              - label: { text: NASTAVLJEN REZIM, x: 14, y: 190, text_font: montserrat_12, text_color: 9741240, gesture_bubble: true, scrollable: false }
-              - label: { id: home_requested_mode, text: --, x: 14, y: 211, text_font: montserrat_16, width: 204, height: 48, gesture_bubble: true, scrollable: false }
+                    - label: { id: home_nl_power, text: NI PODATKA, x: 64, y: 23, text_font: ms_18, width: 132, gesture_bubble: true, scrollable: false }
+              - label: { text: "NAČIN DELOVANJA", x: 14, y: 128, text_font: ms_14, text_color: 9741240, gesture_bubble: true, scrollable: false }
+              - label: { id: home_mode_unified, text: --, x: 14, y: 155, text_font: ms_20, width: 204, height: 90, gesture_bubble: true, scrollable: false }
 
       on_swipe_left:
         - lambda: !lambda 'lv_indev_wait_release(lv_indev_active());'
@@ -1384,14 +1481,14 @@ lvgl:
       gesture_bubble: false
 
     # ============================================================
-    # NASTAVITVE (brez swipe)
+    # NASTAVITVE
     # ============================================================
     - id: settings_page
       bg_color: 1054759
       pad_all: 0
       scrollable: false
       widgets:
-        - label: { text: NASTAVITVE, x: 20, y: 17, text_font: montserrat_24, gesture_bubble: true, scrollable: false }
+        - label: { text: NASTAVITVE, x: 20, y: 14, text_font: ms_28, gesture_bubble: true, scrollable: false }
         - button:
             id: settings_power_button
             x: 548
@@ -1405,10 +1502,10 @@ lvgl:
               - script.execute: edit_power
             widgets:
               - label: { id: settings_power_icon,  text: "󰐥", x: 10, y: 8, text_font: mdi_30, text_color: 9741240, width: 32, height: 34, gesture_bubble: true, scrollable: false }
-              - label: { id: settings_power_label, text: "TC: NI PODATKA", x: 46, y: 13, text_font: montserrat_16, width: 178, gesture_bubble: true, scrollable: false }
-        - label: { id: settings_mode_label, text: "Nacin: --", x: 20, y: 73, text_font: montserrat_16, width: 760, gesture_bubble: true, scrollable: false }
-        - label: { text: IZBERI NACIN DELOVANJA, x: 20, y: 104, text_font: montserrat_14, text_color: 9741240, gesture_bubble: true, scrollable: false }
-        - label: { text: CILJNE TEMPERATURE,      x: 456, y: 104, text_font: montserrat_14, text_color: 9741240, gesture_bubble: true, scrollable: false }
+              - label: { id: settings_power_label, text: "TC: NI PODATKA", x: 46, y: 13, text_font: ms_18, width: 178, gesture_bubble: true, scrollable: false }
+        - label: { id: settings_mode_label, text: "Način: --", x: 20, y: 73, text_font: ms_18, width: 760, gesture_bubble: true, scrollable: false }
+        - label: { text: IZBERI NAČIN DELOVANJA, x: 20, y: 104, text_font: ms_16, text_color: 9741240, gesture_bubble: true, scrollable: false }
+        - label: { text: CILJNE TEMPERATURE,      x: 456, y: 104, text_font: ms_16, text_color: 9741240, gesture_bubble: true, scrollable: false }
 
         - button:
             id: mode_button_0
@@ -1423,7 +1520,7 @@ lvgl:
               - script.execute: { id: edit_mode, wanted: Ogrevanje }
             widgets:
               - label: { id: mode_icon_0, text: "󰈸", x: 14, y: 10, text_font: mdi_30, text_color: 13358561, width: 32, height: 34, gesture_bubble: true, scrollable: false }
-              - label: { id: mode_text_0, text: Ogrevanje, x: 58, y: 15, text_font: montserrat_18, width: 346, gesture_bubble: true, scrollable: false }
+              - label: { id: mode_text_0, text: Ogrevanje, x: 58, y: 14, text_font: ms_20, width: 346, gesture_bubble: true, scrollable: false }
         - button:
             id: mode_button_1
             x: 20
@@ -1437,7 +1534,7 @@ lvgl:
               - script.execute: { id: edit_mode, wanted: Sanitarna voda }
             widgets:
               - label: { id: mode_icon_1, text: "󰖌", x: 14, y: 10, text_font: mdi_30, text_color: 13358561, width: 32, height: 34, gesture_bubble: true, scrollable: false }
-              - label: { id: mode_text_1, text: "Sanitarna voda (DHW)", x: 58, y: 15, text_font: montserrat_18, width: 346, gesture_bubble: true, scrollable: false }
+              - label: { id: mode_text_1, text: "Sanitarna voda (DHW)", x: 58, y: 14, text_font: ms_20, width: 346, gesture_bubble: true, scrollable: false }
         - button:
             id: mode_button_2
             x: 20
@@ -1451,7 +1548,7 @@ lvgl:
               - script.execute: { id: edit_mode, wanted: Hlajenje }
             widgets:
               - label: { id: mode_icon_2, text: "󰜗", x: 14, y: 10, text_font: mdi_30, text_color: 13358561, width: 32, height: 34, gesture_bubble: true, scrollable: false }
-              - label: { id: mode_text_2, text: Hlajenje, x: 58, y: 15, text_font: montserrat_18, width: 346, gesture_bubble: true, scrollable: false }
+              - label: { id: mode_text_2, text: Hlajenje, x: 58, y: 14, text_font: ms_20, width: 346, gesture_bubble: true, scrollable: false }
         - button:
             id: mode_button_3
             x: 20
@@ -1465,7 +1562,7 @@ lvgl:
               - script.execute: { id: edit_mode, wanted: "Ogrevanje + sanitarna voda" }
             widgets:
               - label: { id: mode_icon_3, text: "󰈸", x: 14, y: 10, text_font: mdi_30, text_color: 13358561, width: 32, height: 34, gesture_bubble: true, scrollable: false }
-              - label: { id: mode_text_3, text: "Ogrevanje + DHW", x: 58, y: 15, text_font: montserrat_18, width: 346, gesture_bubble: true, scrollable: false }
+              - label: { id: mode_text_3, text: "Ogrevanje + DHW", x: 58, y: 14, text_font: ms_20, width: 346, gesture_bubble: true, scrollable: false }
         - button:
             id: mode_button_4
             x: 20
@@ -1479,7 +1576,7 @@ lvgl:
               - script.execute: { id: edit_mode, wanted: "Hlajenje + sanitarna voda" }
             widgets:
               - label: { id: mode_icon_4, text: "󰜗", x: 14, y: 10, text_font: mdi_30, text_color: 13358561, width: 32, height: 34, gesture_bubble: true, scrollable: false }
-              - label: { id: mode_text_4, text: "Hlajenje + DHW", x: 58, y: 15, text_font: montserrat_18, width: 346, gesture_bubble: true, scrollable: false }
+              - label: { id: mode_text_4, text: "Hlajenje + DHW", x: 58, y: 14, text_font: ms_20, width: 346, gesture_bubble: true, scrollable: false }
 
         - obj:
             id: heating_settings_card
@@ -1494,8 +1591,8 @@ lvgl:
             scrollable: false
             widgets:
               - label: { text: "󰔏", x: 10, y: 5, text_font: mdi_30, text_color: 3718648, width: 32, height: 34, gesture_bubble: true, scrollable: false }
-              - label: { text: OGREVANJE, x: 48, y: 8, text_font: montserrat_14, text_color: 3718648, gesture_bubble: true, scrollable: false }
-              - label: { id: heating_range_label, text: "10-55 °C", x: 218, y: 9, text_font: montserrat_12, width: 96, text_align: RIGHT, text_color: 9741240, gesture_bubble: true, scrollable: false }
+              - label: { text: OGREVANJE, x: 48, y: 8, text_font: ms_16, text_color: 3718648, gesture_bubble: true, scrollable: false }
+              - label: { id: heating_range_label, text: "10-55 °C", x: 218, y: 9, text_font: ms_14, width: 96, text_align: RIGHT, text_color: 9741240, gesture_bubble: true, scrollable: false }
               - button:
                   id: heating_minus
                   x: 14
@@ -1507,8 +1604,8 @@ lvgl:
                   on_click:
                     - script.execute: { id: edit_heating, delta: -1.0 }
                   widgets:
-                    - label: { text: "-", align: CENTER, text_font: montserrat_28, gesture_bubble: true, scrollable: false }
-              - label: { id: heating_target_label, text: "-- °C", x: 78, y: 41, text_font: montserrat_28, width: 168, text_align: CENTER, gesture_bubble: true, scrollable: false }
+                    - label: { text: "-", align: CENTER, text_font: ms_28, gesture_bubble: true, scrollable: false }
+              - label: { id: heating_target_label, text: "-- °C", x: 78, y: 39, text_font: ms_32, width: 168, text_align: CENTER, gesture_bubble: true, scrollable: false }
               - button:
                   id: heating_plus
                   x: 258
@@ -1520,7 +1617,7 @@ lvgl:
                   on_click:
                     - script.execute: { id: edit_heating, delta: 1.0 }
                   widgets:
-                    - label: { text: "+", align: CENTER, text_font: montserrat_28, gesture_bubble: true, scrollable: false }
+                    - label: { text: "+", align: CENTER, text_font: ms_28, gesture_bubble: true, scrollable: false }
 
         - obj:
             id: dhw_settings_card
@@ -1535,8 +1632,8 @@ lvgl:
             scrollable: false
             widgets:
               - label: { text: "󰖌", x: 10, y: 5, text_font: mdi_30, text_color: 16486972, width: 32, height: 34, gesture_bubble: true, scrollable: false }
-              - label: { text: SANITARNA VODA, x: 48, y: 8, text_font: montserrat_14, text_color: 16486972, gesture_bubble: true, scrollable: false }
-              - label: { id: dhw_range_label, text: "10-60 °C", x: 218, y: 9, text_font: montserrat_12, width: 96, text_align: RIGHT, text_color: 9741240, gesture_bubble: true, scrollable: false }
+              - label: { text: SANITARNA VODA, x: 48, y: 8, text_font: ms_16, text_color: 16486972, gesture_bubble: true, scrollable: false }
+              - label: { id: dhw_range_label, text: "10-60 °C", x: 218, y: 9, text_font: ms_14, width: 96, text_align: RIGHT, text_color: 9741240, gesture_bubble: true, scrollable: false }
               - button:
                   id: dhw_minus
                   x: 14
@@ -1548,8 +1645,8 @@ lvgl:
                   on_click:
                     - script.execute: { id: edit_dhw, delta: -1.0 }
                   widgets:
-                    - label: { text: "-", align: CENTER, text_font: montserrat_28, gesture_bubble: true, scrollable: false }
-              - label: { id: dhw_target_label, text: "-- °C", x: 78, y: 41, text_font: montserrat_28, width: 168, text_align: CENTER, gesture_bubble: true, scrollable: false }
+                    - label: { text: "-", align: CENTER, text_font: ms_28, gesture_bubble: true, scrollable: false }
+              - label: { id: dhw_target_label, text: "-- °C", x: 78, y: 39, text_font: ms_32, width: 168, text_align: CENTER, gesture_bubble: true, scrollable: false }
               - button:
                   id: dhw_plus
                   x: 258
@@ -1561,7 +1658,7 @@ lvgl:
                   on_click:
                     - script.execute: { id: edit_dhw, delta: 1.0 }
                   widgets:
-                    - label: { text: "+", align: CENTER, text_font: montserrat_28, gesture_bubble: true, scrollable: false }
+                    - label: { text: "+", align: CENTER, text_font: ms_28, gesture_bubble: true, scrollable: false }
 
         - obj:
             id: cooling_settings_card
@@ -1576,8 +1673,8 @@ lvgl:
             scrollable: false
             widgets:
               - label: { text: "󰜗", x: 10, y: 5, text_font: mdi_30, text_color: 10859772, width: 32, height: 34, gesture_bubble: true, scrollable: false }
-              - label: { text: HLAJENJE, x: 48, y: 8, text_font: montserrat_14, text_color: 10859772, gesture_bubble: true, scrollable: false }
-              - label: { id: cooling_range_label, text: "10-25 °C", x: 218, y: 9, text_font: montserrat_12, width: 96, text_align: RIGHT, text_color: 9741240, gesture_bubble: true, scrollable: false }
+              - label: { text: HLAJENJE, x: 48, y: 8, text_font: ms_16, text_color: 10859772, gesture_bubble: true, scrollable: false }
+              - label: { id: cooling_range_label, text: "10-25 °C", x: 218, y: 9, text_font: ms_14, width: 96, text_align: RIGHT, text_color: 9741240, gesture_bubble: true, scrollable: false }
               - button:
                   id: cooling_minus
                   x: 14
@@ -1589,8 +1686,8 @@ lvgl:
                   on_click:
                     - script.execute: { id: edit_cooling, delta: -1.0 }
                   widgets:
-                    - label: { text: "-", align: CENTER, text_font: montserrat_28, gesture_bubble: true, scrollable: false }
-              - label: { id: cooling_target_label, text: "-- °C", x: 78, y: 41, text_font: montserrat_28, width: 168, text_align: CENTER, gesture_bubble: true, scrollable: false }
+                    - label: { text: "-", align: CENTER, text_font: ms_28, gesture_bubble: true, scrollable: false }
+              - label: { id: cooling_target_label, text: "-- °C", x: 78, y: 39, text_font: ms_32, width: 168, text_align: CENTER, gesture_bubble: true, scrollable: false }
               - button:
                   id: cooling_plus
                   x: 258
@@ -1602,9 +1699,9 @@ lvgl:
                   on_click:
                     - script.execute: { id: edit_cooling, delta: 1.0 }
                   widgets:
-                    - label: { text: "+", align: CENTER, text_font: montserrat_28, gesture_bubble: true, scrollable: false }
+                    - label: { text: "+", align: CENTER, text_font: ms_28, gesture_bubble: true, scrollable: false }
 
-        - label: { id: settings_command_status, text: "", x: 20, y: 420, text_font: montserrat_14, width: 496, height: 48, text_color: 13358561, gesture_bubble: true, scrollable: false }
+        - label: { id: settings_command_status, text: "", x: 20, y: 420, text_font: ms_16, width: 496, height: 48, text_color: 13358561, gesture_bubble: true, scrollable: false }
         - button:
             id: save_button
             x: 536
@@ -1617,7 +1714,7 @@ lvgl:
             on_click:
               - script.execute: request_save
             widgets:
-              - label: { text: SAVE, align: CENTER, text_font: montserrat_18, gesture_bubble: true, scrollable: false }
+              - label: { text: SAVE, align: CENTER, text_font: ms_20, gesture_bubble: true, scrollable: false }
         - button:
             id: exit_button
             x: 664
@@ -1629,7 +1726,7 @@ lvgl:
             on_click:
               - script.execute: exit_settings
             widgets:
-              - label: { text: EXIT, align: CENTER, text_font: montserrat_18, gesture_bubble: true, scrollable: false }
+              - label: { text: EXIT, align: CENTER, text_font: ms_20, gesture_bubble: true, scrollable: false }
 
       gesture_bubble: false
 
@@ -1641,7 +1738,7 @@ lvgl:
       pad_all: 0
       scrollable: false
       widgets:
-        - label: { text: VENTILI IN RELEJI, text_font: montserrat_24, x: 20, y: 17, gesture_bubble: true, scrollable: false }
+        - label: { text: VENTILI IN RELEJI, text_font: ms_28, x: 20, y: 14, gesture_bubble: true, scrollable: false }
         - button:
             id: to_home
             x: 644
@@ -1651,7 +1748,7 @@ lvgl:
             on_click:
               - script.execute: return_home
             widgets:
-              - label: { text: "< OSNOVNO", text_font: montserrat_18, align: CENTER, gesture_bubble: true, scrollable: false }
+              - label: { text: "< OSNOVNO", text_font: ms_20, align: CENTER, gesture_bubble: true, scrollable: false }
 
         - obj:
             id: relay1_card
@@ -1665,8 +1762,8 @@ lvgl:
             radius: 12
             scrollable: false
             widgets:
-              - label: { text: "R1  Crpalka GEO", text_font: montserrat_16, x: 14, y: 8, gesture_bubble: true, scrollable: false }
-              - label: { id: relay1_label, text: NI PODATKA, text_font: montserrat_20, x: 14, y: 34, text_color: 16498468, gesture_bubble: true, scrollable: false }
+              - label: { text: "R1  Črpalka GEO", text_font: ms_18, x: 14, y: 8, gesture_bubble: true, scrollable: false }
+              - label: { id: relay1_label, text: NI PODATKA, text_font: ms_22, x: 14, y: 34, text_color: 16498468, gesture_bubble: true, scrollable: false }
               - obj: { id: relay1_indicator, x: 334, y: 28, width: 18, height: 18, radius: 9, bg_color: 16498468, border_width: 0, pad_all: 0, clickable: false, gesture_bubble: true, scrollable: false }
         - obj:
             id: relay2_card
@@ -1680,8 +1777,8 @@ lvgl:
             radius: 12
             scrollable: false
             widgets:
-              - label: { text: "R2  Crpalka AC", text_font: montserrat_16, x: 14, y: 8, gesture_bubble: true, scrollable: false }
-              - label: { id: relay2_label, text: NI PODATKA, text_font: montserrat_20, x: 14, y: 34, text_color: 16498468, gesture_bubble: true, scrollable: false }
+              - label: { text: "R2  Črpalka AC", text_font: ms_18, x: 14, y: 8, gesture_bubble: true, scrollable: false }
+              - label: { id: relay2_label, text: NI PODATKA, text_font: ms_22, x: 14, y: 34, text_color: 16498468, gesture_bubble: true, scrollable: false }
               - obj: { id: relay2_indicator, x: 334, y: 28, width: 18, height: 18, radius: 9, bg_color: 16498468, border_width: 0, pad_all: 0, clickable: false, gesture_bubble: true, scrollable: false }
         - obj:
             id: relay3_card
@@ -1695,8 +1792,8 @@ lvgl:
             radius: 12
             scrollable: false
             widgets:
-              - label: { text: "R3  Rezerva", text_font: montserrat_16, x: 14, y: 8, gesture_bubble: true, scrollable: false }
-              - label: { id: relay3_label, text: NI PODATKA, text_font: montserrat_20, x: 14, y: 34, text_color: 16498468, gesture_bubble: true, scrollable: false }
+              - label: { text: "R3  Rezerva", text_font: ms_18, x: 14, y: 8, gesture_bubble: true, scrollable: false }
+              - label: { id: relay3_label, text: NI PODATKA, text_font: ms_22, x: 14, y: 34, text_color: 16498468, gesture_bubble: true, scrollable: false }
               - obj: { id: relay3_indicator, x: 334, y: 28, width: 18, height: 18, radius: 9, bg_color: 16498468, border_width: 0, pad_all: 0, clickable: false, gesture_bubble: true, scrollable: false }
         - obj:
             id: relay4_card
@@ -1710,8 +1807,8 @@ lvgl:
             radius: 12
             scrollable: false
             widgets:
-              - label: { text: "R4  Rezerva", text_font: montserrat_16, x: 14, y: 8, gesture_bubble: true, scrollable: false }
-              - label: { id: relay4_label, text: NI PODATKA, text_font: montserrat_20, x: 14, y: 34, text_color: 16498468, gesture_bubble: true, scrollable: false }
+              - label: { text: "R4  Rezerva", text_font: ms_18, x: 14, y: 8, gesture_bubble: true, scrollable: false }
+              - label: { id: relay4_label, text: NI PODATKA, text_font: ms_22, x: 14, y: 34, text_color: 16498468, gesture_bubble: true, scrollable: false }
               - obj: { id: relay4_indicator, x: 334, y: 28, width: 18, height: 18, radius: 9, bg_color: 16498468, border_width: 0, pad_all: 0, clickable: false, gesture_bubble: true, scrollable: false }
         - obj:
             id: relay5_card
@@ -1725,8 +1822,8 @@ lvgl:
             radius: 12
             scrollable: false
             widgets:
-              - label: { text: "R5  Ventil DHW", text_font: montserrat_16, x: 14, y: 8, gesture_bubble: true, scrollable: false }
-              - label: { id: relay5_label, text: NI PODATKA, text_font: montserrat_20, x: 14, y: 34, text_color: 16498468, gesture_bubble: true, scrollable: false }
+              - label: { text: "R5  Ventil DHW", text_font: ms_18, x: 14, y: 8, gesture_bubble: true, scrollable: false }
+              - label: { id: relay5_label, text: NI PODATKA, text_font: ms_22, x: 14, y: 34, text_color: 16498468, gesture_bubble: true, scrollable: false }
               - obj: { id: relay5_indicator, x: 334, y: 28, width: 18, height: 18, radius: 9, bg_color: 16498468, border_width: 0, pad_all: 0, clickable: false, gesture_bubble: true, scrollable: false }
         - obj:
             id: relay6_card
@@ -1740,8 +1837,8 @@ lvgl:
             radius: 12
             scrollable: false
             widgets:
-              - label: { text: "R6  Ventil konvektorji", text_font: montserrat_16, x: 14, y: 8, gesture_bubble: true, scrollable: false }
-              - label: { id: relay6_label, text: NI PODATKA, text_font: montserrat_20, x: 14, y: 34, text_color: 16498468, gesture_bubble: true, scrollable: false }
+              - label: { text: "R6  Ventil konvektorji", text_font: ms_18, x: 14, y: 8, gesture_bubble: true, scrollable: false }
+              - label: { id: relay6_label, text: NI PODATKA, text_font: ms_22, x: 14, y: 34, text_color: 16498468, gesture_bubble: true, scrollable: false }
               - obj: { id: relay6_indicator, x: 334, y: 28, width: 18, height: 18, radius: 9, bg_color: 16498468, border_width: 0, pad_all: 0, clickable: false, gesture_bubble: true, scrollable: false }
         - obj:
             id: relay7_card
@@ -1755,8 +1852,8 @@ lvgl:
             radius: 12
             scrollable: false
             widgets:
-              - label: { text: "R7  Ventil radiatorji", text_font: montserrat_16, x: 14, y: 8, gesture_bubble: true, scrollable: false }
-              - label: { id: relay7_label, text: NI PODATKA, text_font: montserrat_20, x: 14, y: 34, text_color: 16498468, gesture_bubble: true, scrollable: false }
+              - label: { text: "R7  Ventil radiatorji", text_font: ms_18, x: 14, y: 8, gesture_bubble: true, scrollable: false }
+              - label: { id: relay7_label, text: NI PODATKA, text_font: ms_22, x: 14, y: 34, text_color: 16498468, gesture_bubble: true, scrollable: false }
               - obj: { id: relay7_indicator, x: 334, y: 28, width: 18, height: 18, radius: 9, bg_color: 16498468, border_width: 0, pad_all: 0, clickable: false, gesture_bubble: true, scrollable: false }
         - obj:
             id: relay8_card
@@ -1770,11 +1867,11 @@ lvgl:
             radius: 12
             scrollable: false
             widgets:
-              - label: { text: "R8  Ventil HP/TG", text_font: montserrat_16, x: 14, y: 8, gesture_bubble: true, scrollable: false }
-              - label: { id: relay8_label, text: NI PODATKA, text_font: montserrat_20, x: 14, y: 34, text_color: 16498468, gesture_bubble: true, scrollable: false }
+              - label: { text: "R8  Ventil HP/TG", text_font: ms_18, x: 14, y: 8, gesture_bubble: true, scrollable: false }
+              - label: { id: relay8_label, text: NI PODATKA, text_font: ms_22, x: 14, y: 34, text_color: 16498468, gesture_bubble: true, scrollable: false }
               - obj: { id: relay8_indicator, x: 334, y: 28, width: 18, height: 18, radius: 9, bg_color: 16498468, border_width: 0, pad_all: 0, clickable: false, gesture_bubble: true, scrollable: false }
 
-        - label: { id: relay_connection_label, text: Cakam Home Assistant, text_font: montserrat_16, x: 20, y: 440, width: 760, gesture_bubble: true, scrollable: false }
+        - label: { id: relay_connection_label, text: "Čakam Home Assistant", text_font: ms_18, x: 20, y: 440, width: 760, gesture_bubble: true, scrollable: false }
       on_swipe_left:
         - lambda: !lambda 'lv_indev_wait_release(lv_indev_active());'
         - script.execute: return_home
@@ -1792,7 +1889,7 @@ lvgl:
       pad_all: 0
       scrollable: false
       widgets:
-        - label: { text: STANJE SISTEMA, text_font: montserrat_24, x: 20, y: 17, gesture_bubble: true, scrollable: false }
+        - label: { text: STANJE SISTEMA, text_font: ms_28, x: 20, y: 14, gesture_bubble: true, scrollable: false }
         - button:
             id: status_back
             x: 644
@@ -1802,7 +1899,7 @@ lvgl:
             on_click:
               - script.execute: return_home
             widgets:
-              - label: { text: "< OSNOVNO", text_font: montserrat_18, align: CENTER, gesture_bubble: true, scrollable: false }
+              - label: { text: "< OSNOVNO", text_font: ms_20, align: CENTER, gesture_bubble: true, scrollable: false }
 
         - obj:
             id: status_err_card
@@ -1816,11 +1913,11 @@ lvgl:
             radius: 12
             scrollable: false
             widgets:
-              - label: { text: NAPAKE, text_font: montserrat_16, x: 14, y: 8, text_color: 16498468, gesture_bubble: true, scrollable: false }
-              - label: { id: status_err_label, text: BREZ NAPAK, text_font: montserrat_18, x: 14, y: 32, text_color: 13358561, gesture_bubble: true, scrollable: false }
+              - label: { text: NAPAKE, text_font: ms_18, x: 14, y: 8, text_color: 16498468, gesture_bubble: true, scrollable: false }
+              - label: { id: status_err_label, text: BREZ NAPAK, text_font: ms_20, x: 14, y: 32, text_color: 13358561, gesture_bubble: true, scrollable: false }
               - obj: { id: status_err_indicator, x: 334, y: 34, width: 18, height: 18, radius: 9, bg_color: 13358561, border_width: 0, pad_all: 0, clickable: false, gesture_bubble: true, scrollable: false }
-              - label: { id: status_err_state, text: "Stanje: --", text_font: montserrat_14, x: 14, y: 62, width: 340, text_color: 15857145, gesture_bubble: true, scrollable: false }
-              - label: { id: status_err_codes, text: "Kode: --",   text_font: montserrat_14, x: 14, y: 92, width: 340, text_color: 15857145, gesture_bubble: true, scrollable: false }
+              - label: { id: status_err_state, text: "Stanje: --", text_font: ms_16, x: 14, y: 64, width: 340, text_color: 15857145, gesture_bubble: true, scrollable: false }
+              - label: { id: status_err_codes, text: "Kode: --",   text_font: ms_16, x: 14, y: 94, width: 340, text_color: 15857145, gesture_bubble: true, scrollable: false }
 
         - obj:
             id: status_flow_card
@@ -1834,12 +1931,12 @@ lvgl:
             radius: 12
             scrollable: false
             widgets:
-              - label: { text: PRETOČNA STIKALA, text_font: montserrat_16, x: 14, y: 8, text_color: 16498468, gesture_bubble: true, scrollable: false }
-              - label: { text: "Geo (notranje):", text_font: montserrat_14, x: 14, y: 36, width: 200, gesture_bubble: true, scrollable: false }
-              - label: { id: status_flow_int_label, text: NI PODATKA, text_font: montserrat_16, x: 190, y: 34, text_color: 16498468, gesture_bubble: true, scrollable: false }
+              - label: { text: PRETOČNA STIKALA, text_font: ms_18, x: 14, y: 8, text_color: 16498468, gesture_bubble: true, scrollable: false }
+              - label: { text: "AC (notranje):", text_font: ms_16, x: 14, y: 36, width: 200, gesture_bubble: true, scrollable: false }
+              - label: { id: status_flow_int_label, text: NI PODATKA, text_font: ms_18, x: 190, y: 34, text_color: 16498468, gesture_bubble: true, scrollable: false }
               - obj: { id: status_flow_int_ind, x: 334, y: 36, width: 18, height: 18, radius: 9, bg_color: 16498468, border_width: 0, pad_all: 0, clickable: false, gesture_bubble: true, scrollable: false }
-              - label: { text: "AC (zunanje):", text_font: montserrat_14, x: 14, y: 76, width: 200, gesture_bubble: true, scrollable: false }
-              - label: { id: status_flow_ext_label, text: NI PODATKA, text_font: montserrat_16, x: 190, y: 74, text_color: 16498468, gesture_bubble: true, scrollable: false }
+              - label: { text: "GEO (zunanje):", text_font: ms_16, x: 14, y: 76, width: 200, gesture_bubble: true, scrollable: false }
+              - label: { id: status_flow_ext_label, text: NI PODATKA, text_font: ms_18, x: 190, y: 74, text_color: 16498468, gesture_bubble: true, scrollable: false }
               - obj: { id: status_flow_ext_ind, x: 334, y: 76, width: 18, height: 18, radius: 9, bg_color: 16498468, border_width: 0, pad_all: 0, clickable: false, gesture_bubble: true, scrollable: false }
 
         - obj:
@@ -1854,10 +1951,10 @@ lvgl:
             radius: 12
             scrollable: false
             widgets:
-              - label: { text: POVEZAVA IN PROCESI, text_font: montserrat_16, x: 14, y: 8, text_color: 16498468, gesture_bubble: true, scrollable: false }
-              - label: { id: status_rs485,   text: "RS485: --", text_font: montserrat_16, x: 14,  y: 40, text_color: 15857145, gesture_bubble: true, scrollable: false }
-              - label: { id: status_defrost, text: "Odtaljevanje: --", text_font: montserrat_14, x: 190, y: 40, text_color: 15857145, gesture_bubble: true, scrollable: false }
-              - label: { id: status_steril,  text: "Sterilizacija: --", text_font: montserrat_14, x: 14,  y: 68, text_color: 15857145, gesture_bubble: true, scrollable: false }
+              - label: { text: POVEZAVA IN PROCESI, text_font: ms_18, x: 14, y: 8, text_color: 16498468, gesture_bubble: true, scrollable: false }
+              - label: { id: status_rs485,   text: "RS485: --", text_font: ms_16, x: 14,  y: 42, text_color: 15857145, gesture_bubble: true, scrollable: false }
+              - label: { id: status_defrost, text: "Odtaljevanje: --", text_font: ms_16, x: 190, y: 42, text_color: 15857145, gesture_bubble: true, scrollable: false }
+              - label: { id: status_steril,  text: "Sterilizacija: --", text_font: ms_16, x: 14,  y: 70, text_color: 15857145, gesture_bubble: true, scrollable: false }
 
         - obj:
             id: status_comp_card
@@ -1871,11 +1968,11 @@ lvgl:
             radius: 12
             scrollable: false
             widgets:
-              - label: { text: KOMPRESOR, text_font: montserrat_16, x: 14, y: 8, text_color: 3718648, gesture_bubble: true, scrollable: false }
-              - label: { id: status_freq,       text: "Frekvenca: -- Hz", text_font: montserrat_16, x: 14, y: 34, width: 340, gesture_bubble: true, scrollable: false }
-              - label: { id: status_current,    text: "Tok: -- A",        text_font: montserrat_16, x: 14, y: 62, width: 340, gesture_bubble: true, scrollable: false }
-              - label: { id: status_comp_hours, text: "Ure: -- h",        text_font: montserrat_14, x: 14,  y: 90, width: 170, gesture_bubble: true, scrollable: false }
-              - label: { id: status_comp_starts,text: "Zagoni: --",       text_font: montserrat_14, x: 190, y: 90, width: 170, gesture_bubble: true, scrollable: false }
+              - label: { text: KOMPRESOR, text_font: ms_18, x: 14, y: 8, text_color: 3718648, gesture_bubble: true, scrollable: false }
+              - label: { id: status_freq,       text: "Frekvenca: -- Hz", text_font: ms_18, x: 14, y: 34, width: 340, gesture_bubble: true, scrollable: false }
+              - label: { id: status_current,    text: "Tok: -- A",        text_font: ms_18, x: 14, y: 62, width: 340, gesture_bubble: true, scrollable: false }
+              - label: { id: status_comp_hours, text: "Ure: -- h",        text_font: ms_16, x: 14,  y: 92, width: 170, gesture_bubble: true, scrollable: false }
+              - label: { id: status_comp_starts,text: "Zagoni: --",       text_font: ms_16, x: 190, y: 92, width: 170, gesture_bubble: true, scrollable: false }
 
         - obj:
             id: status_temp_card
@@ -1889,10 +1986,10 @@ lvgl:
             radius: 12
             scrollable: false
             widgets:
-              - label: { text: TEMPERATURE, text_font: montserrat_16, x: 14, y: 8, text_color: 16486972, gesture_bubble: true, scrollable: false }
-              - label: { id: status_geo,       text: "Geo kolektor: -- °C", text_font: montserrat_16, x: 14, y: 34, width: 340, gesture_bubble: true, scrollable: false }
-              - label: { id: status_water_in,  text: "Voda vhod: -- °C",    text_font: montserrat_16, x: 14,  y: 62, width: 170, gesture_bubble: true, scrollable: false }
-              - label: { id: status_water_out, text: "Voda izhod: -- °C",   text_font: montserrat_16, x: 190, y: 62, width: 170, gesture_bubble: true, scrollable: false }
+              - label: { text: TEMPERATURE, text_font: ms_18, x: 14, y: 8, text_color: 16486972, gesture_bubble: true, scrollable: false }
+              - label: { id: status_geo,       text: "Geo kolektor: -- °C", text_font: ms_18, x: 14, y: 34, width: 340, gesture_bubble: true, scrollable: false }
+              - label: { id: status_water_in,  text: "Voda vhod: -- °C",    text_font: ms_18, x: 14,  y: 64, width: 170, gesture_bubble: true, scrollable: false }
+              - label: { id: status_water_out, text: "Voda izhod: -- °C",   text_font: ms_18, x: 190, y: 64, width: 170, gesture_bubble: true, scrollable: false }
 
         - obj:
             id: status_press_card
@@ -1906,9 +2003,9 @@ lvgl:
             radius: 12
             scrollable: false
             widgets:
-              - label: { text: TLAKA, text_font: montserrat_16, x: 14, y: 8, text_color: 16281969, gesture_bubble: true, scrollable: false }
-              - label: { id: status_hp_high, text: "Visok: -- MPa", text_font: montserrat_16, x: 14,  y: 36, width: 170, gesture_bubble: true, scrollable: false }
-              - label: { id: status_hp_low,  text: "Nizek: -- MPa", text_font: montserrat_16, x: 190, y: 36, width: 170, gesture_bubble: true, scrollable: false }
+              - label: { text: TLAKA, text_font: ms_18, x: 14, y: 8, text_color: 16281969, gesture_bubble: true, scrollable: false }
+              - label: { id: status_hp_high, text: "Visok: -- MPa", text_font: ms_18, x: 14,  y: 36, width: 170, gesture_bubble: true, scrollable: false }
+              - label: { id: status_hp_low,  text: "Nizek: -- MPa", text_font: ms_18, x: 190, y: 36, width: 170, gesture_bubble: true, scrollable: false }
 
       on_swipe_left:
         - lambda: !lambda 'lv_indev_wait_release(lv_indev_active());'
@@ -1920,31 +2017,32 @@ lvgl:
       gesture_bubble: false
 
     # ============================================================
-    # VREME
+    # VREME - s 6-dnevno napovedjo
     # ============================================================
     - id: weather_page
       bg_color: 1054759
       pad_all: 0
       scrollable: false
       widgets:
-        - label: { text: VREME, text_font: montserrat_24, x: 20, y: 17, gesture_bubble: true, scrollable: false }
+        - label: { text: VREME, text_font: ms_28, x: 20, y: 10, gesture_bubble: true, scrollable: false }
         - button:
             id: weather_back
             x: 644
-            y: 10
+            y: 8
             width: 136
-            height: 46
+            height: 42
             on_click:
               - script.execute: return_home
             widgets:
-              - label: { text: "< OSNOVNO", text_font: montserrat_18, align: CENTER, gesture_bubble: true, scrollable: false }
+              - label: { text: "< OSNOVNO", text_font: ms_18, align: CENTER, gesture_bubble: true, scrollable: false }
 
+        # --- Trenutno vreme (levo) ---
         - obj:
             id: weather_main_card
             x: 20
-            y: 80
+            y: 60
             width: 370
-            height: 180
+            height: 148
             bg_color: 1976635
             border_width: 0
             pad_all: 0
@@ -1952,27 +2050,79 @@ lvgl:
             scrollable: false
             widgets:
               - label: { text: "󰖐", x: 14, y: 20, text_font: mdi_48, text_color: 3718648, width: 64, height: 64, gesture_bubble: true, scrollable: false }
-              - label: { id: weather_temp, text: "-- °C", x: 90, y: 30, text_font: montserrat_32, text_color: 3718648, width: 260, gesture_bubble: true, scrollable: false }
-              - label: { id: weather_cond, text: "--", x: 14, y: 110, text_font: montserrat_20, width: 340, text_color: 15857145, gesture_bubble: true, scrollable: false }
+              - label: { id: weather_temp, text: "-- °C", x: 90, y: 26, text_font: ms_36, text_color: 3718648, width: 260, gesture_bubble: true, scrollable: false }
+              - label: { id: weather_cond, text: "--", x: 14, y: 96, text_font: ms_22, width: 340, text_color: 15857145, gesture_bubble: true, scrollable: false }
 
+        # --- Podrobnosti (desno) ---
         - obj:
             id: weather_details_card
             x: 410
-            y: 80
+            y: 60
             width: 370
-            height: 180
+            height: 148
             bg_color: 1976635
             border_width: 0
             pad_all: 0
             radius: 12
             scrollable: false
             widgets:
-              - label: { text: PODROBNOSTI, text_font: montserrat_16, x: 14, y: 8, text_color: 16498468, gesture_bubble: true, scrollable: false }
-              - label: { id: weather_hum,  text: "Vlaga: -- %",   text_font: montserrat_18, x: 14, y: 46, width: 340, gesture_bubble: true, scrollable: false }
-              - label: { id: weather_wind, text: "Veter: -- km/h", text_font: montserrat_18, x: 14, y: 86, width: 340, gesture_bubble: true, scrollable: false }
+              - label: { text: PODROBNOSTI, text_font: ms_18, x: 14, y: 8, text_color: 16498468, gesture_bubble: true, scrollable: false }
+              - label: { id: weather_hum,   text: "Vlaga: -- %",    text_font: ms_18, x: 14,  y: 40, width: 170, gesture_bubble: true, scrollable: false }
+              - label: { id: weather_wind,  text: "Veter: -- km/h", text_font: ms_18, x: 190, y: 40, width: 170, gesture_bubble: true, scrollable: false }
+              - label: { id: weather_press, text: "Tlak: -- hPa",   text_font: ms_18, x: 14,  y: 78, width: 170, gesture_bubble: true, scrollable: false }
+              - label: { id: weather_prec,  text: "Padavine: -- mm",text_font: ms_18, x: 190, y: 78, width: 170, gesture_bubble: true, scrollable: false }
+              - label: { text: "6-dnevna napoved spodaj.", text_font: ms_14, x: 14, y: 118, width: 340, text_color: 9741240, gesture_bubble: true, scrollable: false }
 
-        - label: { text: "Podatki iz Home Assistant vremenske integracije.", text_font: montserrat_14, x: 20, y: 280, text_color: 9741240, width: 760, gesture_bubble: true, scrollable: false }
-        - label: { text: "Za napoved ustvari template senzorje (glej komentar v YAML).", text_font: montserrat_14, x: 20, y: 310, text_color: 9741240, width: 760, gesture_bubble: true, scrollable: false }
+        # --- 6-dnevna napoved ---
+        - obj:
+            id: forecast_card
+            x: 20
+            y: 220
+            width: 760
+            height: 230
+            bg_color: 1976635
+            border_width: 0
+            pad_all: 0
+            radius: 12
+            scrollable: false
+            widgets:
+              - label: { text: NAPOVED, text_font: ms_18, x: 14, y: 8, text_color: 16498468, gesture_bubble: true, scrollable: false }
+
+              # Dan 0 (x=20)
+              - label: { id: fc_dn_0, text: "--", text_font: ms_18, x: 20, y: 42, width: 120, text_align: CENTER, gesture_bubble: true, scrollable: false }
+              - label: { id: fc_ic_0, text: "󰖐", text_font: mdi_48, x: 56, y: 72, width: 48, height: 54, text_color: 3718648, gesture_bubble: true, scrollable: false }
+              - label: { id: fc_hi_0, text: "--", text_font: ms_28, x: 20, y: 128, width: 120, text_align: CENTER, gesture_bubble: true, scrollable: false }
+              - label: { id: fc_lo_0, text: "--", text_font: ms_18, x: 20, y: 168, width: 120, text_align: CENTER, text_color: 9741240, gesture_bubble: true, scrollable: false }
+
+              # Dan 1 (x=140)
+              - label: { id: fc_dn_1, text: "--", text_font: ms_18, x: 140, y: 42, width: 120, text_align: CENTER, gesture_bubble: true, scrollable: false }
+              - label: { id: fc_ic_1, text: "󰖐", text_font: mdi_48, x: 176, y: 72, width: 48, height: 54, text_color: 3718648, gesture_bubble: true, scrollable: false }
+              - label: { id: fc_hi_1, text: "--", text_font: ms_28, x: 140, y: 128, width: 120, text_align: CENTER, gesture_bubble: true, scrollable: false }
+              - label: { id: fc_lo_1, text: "--", text_font: ms_18, x: 140, y: 168, width: 120, text_align: CENTER, text_color: 9741240, gesture_bubble: true, scrollable: false }
+
+              # Dan 2 (x=260)
+              - label: { id: fc_dn_2, text: "--", text_font: ms_18, x: 260, y: 42, width: 120, text_align: CENTER, gesture_bubble: true, scrollable: false }
+              - label: { id: fc_ic_2, text: "󰖐", text_font: mdi_48, x: 296, y: 72, width: 48, height: 54, text_color: 3718648, gesture_bubble: true, scrollable: false }
+              - label: { id: fc_hi_2, text: "--", text_font: ms_28, x: 260, y: 128, width: 120, text_align: CENTER, gesture_bubble: true, scrollable: false }
+              - label: { id: fc_lo_2, text: "--", text_font: ms_18, x: 260, y: 168, width: 120, text_align: CENTER, text_color: 9741240, gesture_bubble: true, scrollable: false }
+
+              # Dan 3 (x=380)
+              - label: { id: fc_dn_3, text: "--", text_font: ms_18, x: 380, y: 42, width: 120, text_align: CENTER, gesture_bubble: true, scrollable: false }
+              - label: { id: fc_ic_3, text: "󰖐", text_font: mdi_48, x: 416, y: 72, width: 48, height: 54, text_color: 3718648, gesture_bubble: true, scrollable: false }
+              - label: { id: fc_hi_3, text: "--", text_font: ms_28, x: 380, y: 128, width: 120, text_align: CENTER, gesture_bubble: true, scrollable: false }
+              - label: { id: fc_lo_3, text: "--", text_font: ms_18, x: 380, y: 168, width: 120, text_align: CENTER, text_color: 9741240, gesture_bubble: true, scrollable: false }
+
+              # Dan 4 (x=500)
+              - label: { id: fc_dn_4, text: "--", text_font: ms_18, x: 500, y: 42, width: 120, text_align: CENTER, gesture_bubble: true, scrollable: false }
+              - label: { id: fc_ic_4, text: "󰖐", text_font: mdi_48, x: 536, y: 72, width: 48, height: 54, text_color: 3718648, gesture_bubble: true, scrollable: false }
+              - label: { id: fc_hi_4, text: "--", text_font: ms_28, x: 500, y: 128, width: 120, text_align: CENTER, gesture_bubble: true, scrollable: false }
+              - label: { id: fc_lo_4, text: "--", text_font: ms_18, x: 500, y: 168, width: 120, text_align: CENTER, text_color: 9741240, gesture_bubble: true, scrollable: false }
+
+              # Dan 5 (x=620)
+              - label: { id: fc_dn_5, text: "--", text_font: ms_18, x: 620, y: 42, width: 120, text_align: CENTER, gesture_bubble: true, scrollable: false }
+              - label: { id: fc_ic_5, text: "󰖐", text_font: mdi_48, x: 656, y: 72, width: 48, height: 54, text_color: 3718648, gesture_bubble: true, scrollable: false }
+              - label: { id: fc_hi_5, text: "--", text_font: ms_28, x: 620, y: 128, width: 120, text_align: CENTER, gesture_bubble: true, scrollable: false }
+              - label: { id: fc_lo_5, text: "--", text_font: ms_18, x: 620, y: 168, width: 120, text_align: CENTER, text_color: 9741240, gesture_bubble: true, scrollable: false }
 
       on_swipe_left:
         - lambda: !lambda 'lv_indev_wait_release(lv_indev_active());'
