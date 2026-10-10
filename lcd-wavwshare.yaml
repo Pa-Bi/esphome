@@ -1,5 +1,6 @@
 # ============================================================
 # Nulite HMI - Waveshare ESP32-S3-Touch-LCD-4.3B-BOX
+# Vreme direktno iz HA - BREZ template senzorjev
 # ============================================================
 
 substitutions:
@@ -41,13 +42,8 @@ substitutions:
   defrost_entity: binary_sensor.nl_waveshare_nl_odtaljevanje
   steril_entity: binary_sensor.nl_waveshare_nl_sterilizacija
 
-  weather_temp_entity: sensor.vreme_temperatura
-  weather_cond_entity: sensor.vreme_stanje
-  weather_hum_entity: sensor.vreme_vlaga
-  weather_wind_entity: sensor.vreme_veter
-  weather_press_entity: sensor.vreme_tlak
-  weather_prec_entity: sensor.vreme_padavine
-  weather_forecast_entity: sensor.vreme_napoved_6_dni
+  # Vreme - direktno iz HA vremenske entitete
+  weather_entity: weather.home
 
 # ============================================================
 esphome:
@@ -75,6 +71,12 @@ logger:
 api:
   id: panel_api
   reboot_timeout: 0s
+  on_client_connected:
+    - delay: 5s
+    - script.execute: fetch_forecast
+  on_client_disconnected:
+    - lambda: !lambda |-
+        id(forecast_ready) = false;
 
 ota:
   - platform: esphome
@@ -87,6 +89,8 @@ wifi:
     password: iusuxWJmS3Be
 
 captive_portal:
+
+json:
 
 i2c:
   id: lcd_i2c
@@ -227,25 +231,32 @@ sensor:
     id: s_comp_starts
     entity_id: ${comp_starts_entity}
     internal: true
+
+  # Vreme - trenutne vrednosti iz atributov
   - platform: homeassistant
     id: s_weather_temp
-    entity_id: ${weather_temp_entity}
+    entity_id: ${weather_entity}
+    attribute: temperature
     internal: true
   - platform: homeassistant
     id: s_weather_hum
-    entity_id: ${weather_hum_entity}
+    entity_id: ${weather_entity}
+    attribute: humidity
     internal: true
   - platform: homeassistant
     id: s_weather_wind
-    entity_id: ${weather_wind_entity}
+    entity_id: ${weather_entity}
+    attribute: wind_speed
     internal: true
   - platform: homeassistant
     id: s_weather_press
-    entity_id: ${weather_press_entity}
+    entity_id: ${weather_entity}
+    attribute: pressure
     internal: true
   - platform: homeassistant
     id: s_weather_prec
-    entity_id: ${weather_prec_entity}
+    entity_id: ${weather_entity}
+    attribute: precipitation
     internal: true
 
 text_sensor:
@@ -303,11 +314,7 @@ text_sensor:
     internal: true
   - platform: homeassistant
     id: ts_weather_cond
-    entity_id: ${weather_cond_entity}
-    internal: true
-  - platform: homeassistant
-    id: ts_forecast
-    entity_id: ${weather_forecast_entity}
+    entity_id: ${weather_entity}
     internal: true
 
 binary_sensor:
@@ -461,10 +468,145 @@ globals:
     restore_value: false
     initial_value: '0'
 
+  # Vreme - napoved
+  - id: fc_condition_0
+    type: std::string
+    restore_value: false
+    initial_value: '""'
+  - id: fc_condition_1
+    type: std::string
+    restore_value: false
+    initial_value: '""'
+  - id: fc_condition_2
+    type: std::string
+    restore_value: false
+    initial_value: '""'
+  - id: fc_condition_3
+    type: std::string
+    restore_value: false
+    initial_value: '""'
+  - id: fc_condition_4
+    type: std::string
+    restore_value: false
+    initial_value: '""'
+  - id: fc_temp_hi_0
+    type: float
+    restore_value: false
+    initial_value: '0'
+  - id: fc_temp_hi_1
+    type: float
+    restore_value: false
+    initial_value: '0'
+  - id: fc_temp_hi_2
+    type: float
+    restore_value: false
+    initial_value: '0'
+  - id: fc_temp_hi_3
+    type: float
+    restore_value: false
+    initial_value: '0'
+  - id: fc_temp_hi_4
+    type: float
+    restore_value: false
+    initial_value: '0'
+  - id: fc_temp_lo_0
+    type: float
+    restore_value: false
+    initial_value: '0'
+  - id: fc_temp_lo_1
+    type: float
+    restore_value: false
+    initial_value: '0'
+  - id: fc_temp_lo_2
+    type: float
+    restore_value: false
+    initial_value: '0'
+  - id: fc_temp_lo_3
+    type: float
+    restore_value: false
+    initial_value: '0'
+  - id: fc_temp_lo_4
+    type: float
+    restore_value: false
+    initial_value: '0'
+  - id: fc_datetime_0
+    type: std::string
+    restore_value: false
+    initial_value: '""'
+  - id: fc_datetime_1
+    type: std::string
+    restore_value: false
+    initial_value: '""'
+  - id: fc_datetime_2
+    type: std::string
+    restore_value: false
+    initial_value: '""'
+  - id: fc_datetime_3
+    type: std::string
+    restore_value: false
+    initial_value: '""'
+  - id: fc_datetime_4
+    type: std::string
+    restore_value: false
+    initial_value: '""'
+  - id: forecast_ready
+    type: bool
+    restore_value: false
+    initial_value: 'false'
+
 # ============================================================
 # Skripti
 # ============================================================
 script:
+
+  # Pridobi napoved direktno prek HA akcije
+  - id: fetch_forecast
+    mode: single
+    then:
+      - homeassistant.action:
+          action: weather.get_forecasts
+          data:
+            entity_id: ${weather_entity}
+            type: daily
+          capture_response: true
+          on_success:
+            - lambda: !lambda |-
+                JsonObjectConst inner = response["response"];
+                if (inner.isNull()) {
+                  ESP_LOGE("forecast", "no 'response'");
+                  return;
+                }
+                JsonObjectConst entity = inner["${weather_entity}"];
+                if (entity.isNull()) {
+                  ESP_LOGE("forecast", "entity not found");
+                  return;
+                }
+                JsonArrayConst fc = entity["forecast"];
+                if (fc.isNull()) {
+                  ESP_LOGE("forecast", "no forecast");
+                  return;
+                }
+                int n = fc.size();
+                for (int i = 0; i < 5 && i < n; i++) {
+                  JsonObjectConst d = fc[i];
+                  std::string cond = d["condition"] | "";
+                  float hi = d["temperature"] | 0.0f;
+                  float lo = d["templow"] | 0.0f;
+                  std::string dt = d["datetime"] | "";
+                  switch (i) {
+                    case 0: id(fc_condition_0)=cond; id(fc_temp_hi_0)=hi; id(fc_temp_lo_0)=lo; id(fc_datetime_0)=dt; break;
+                    case 1: id(fc_condition_1)=cond; id(fc_temp_hi_1)=hi; id(fc_temp_lo_1)=lo; id(fc_datetime_1)=dt; break;
+                    case 2: id(fc_condition_2)=cond; id(fc_temp_hi_2)=hi; id(fc_temp_lo_2)=lo; id(fc_datetime_2)=dt; break;
+                    case 3: id(fc_condition_3)=cond; id(fc_temp_hi_3)=hi; id(fc_temp_lo_3)=lo; id(fc_datetime_3)=dt; break;
+                    case 4: id(fc_condition_4)=cond; id(fc_temp_hi_4)=hi; id(fc_temp_lo_4)=lo; id(fc_datetime_4)=dt; break;
+                  }
+                }
+                id(forecast_ready) = true;
+                ESP_LOGI("forecast", "Fetched %d days", n);
+          on_error:
+            - logger.log:
+                level: ERROR
+                format: "Forecast fetch failed"
 
   - id: arm_return
     mode: single
@@ -544,7 +686,6 @@ script:
           }
           lv_chart_refresh(chart);
 
-  # ---------- Osveži UI ----------
   - id: refresh_ui
     mode: single
     then:
@@ -564,7 +705,6 @@ script:
             return ha && std::isfinite(v) ? str_sprintf("%.1f °C", v) : std::string("-- °C");
           };
 
-          // --- Osnovna stran ---
           text(id(connection_label), ha ? "Home Assistant povezan" : "BREZ POVEZAVE S HA");
           lv_obj_set_style_text_color(id(connection_label), lv_color_hex(ha ? 0x4ADE80 : 0xF87171), LV_PART_MAIN);
           text(id(hpout_label), temp(id(t_hpout).state));
@@ -584,7 +724,6 @@ script:
           else mode_line = "Ni podatka";
           text(id(home_mode_unified), mode_line);
 
-          // --- Nastavitve ---
           text(id(settings_mode_label), id(draft_mode).empty() ? std::string("Način: ni podatka") : std::string("Način: ") + id(draft_mode));
           text(id(settings_power_label), !id(draft_power_known) ? "NL: NI PODATKA" : id(draft_power) ? "NL: VKLOP" : "NL: IZKLOP");
           lv_obj_set_style_bg_color(id(settings_power_button), lv_color_hex(id(draft_power_known) && id(draft_power) ? 0xFACC15 : 0x334155), LV_PART_MAIN);
@@ -638,7 +777,6 @@ script:
           style_mode(id(mode_button_3), id(mode_text_3), id(mode_icon_3), id(draft_mode) == "Ogrevanje + sanitarna voda", mode_valid);
           style_mode(id(mode_button_4), id(mode_text_4), id(mode_icon_4), id(draft_mode) == "Hlajenje + sanitarna voda", mode_valid);
 
-          // --- Releji ---
           text(id(relay_connection_label), ha ? "Stanja iz Home Assistanta" : "BREZ POVEZAVE S HA");
           auto relay = [&](const std::string &s, lv_obj_t *label, lv_obj_t *indicator) {
             bool valid = ha && (s == "on" || s == "off");
@@ -656,7 +794,6 @@ script:
           relay(id(relay7_state).state, id(relay7_label), id(relay7_indicator));
           relay(id(relay8_state).state, id(relay8_label), id(relay8_indicator));
 
-          // --- Status stran ---
           text(id(status_err_label), !ha ? "BREZ PODATKA" : (ha && id(bs_err_active).state) ? "AKTIVNA NAPAKA" : "BREZ NAPAK");
           lv_obj_set_style_text_color(id(status_err_label), lv_color_hex(!ha ? 0xFBBF24 : id(bs_err_active).state ? 0xF87171 : 0x4ADE80), LV_PART_MAIN);
           lv_obj_set_style_bg_color(id(status_err_indicator), lv_color_hex(!ha ? 0xFBBF24 : id(bs_err_active).state ? 0xF87171 : 0x4ADE80), LV_PART_MAIN);
@@ -686,7 +823,7 @@ script:
           text(id(status_defrost), !ha ? "Odtaljevanje: --" : id(bs_defrost).state ? "Odtaljevanje: AKTIVNO" : "Odtaljevanje: miruje");
           text(id(status_steril),  !ha ? "Sterilizacija: --" : id(bs_steril).state  ? "Sterilizacija: AKTIVNA" : "Sterilizacija: miruje");
 
-          // --- Vreme ---
+          // Vreme - trenutno
           text(id(weather_temp), ha && std::isfinite(id(s_weather_temp).state) ? str_sprintf("%.1f °C", id(s_weather_temp).state) : std::string("-- °C"));
           text(id(weather_cond), known(id(ts_weather_cond).state) ? id(ts_weather_cond).state : std::string("--"));
           text(id(weather_hum),  ha && std::isfinite(id(s_weather_hum).state)  ? str_sprintf("Vlaga: %.0f %%",   id(s_weather_hum).state)  : std::string("Vlaga: -- %"));
@@ -694,35 +831,38 @@ script:
           text(id(weather_press), ha && std::isfinite(id(s_weather_press).state) ? str_sprintf("Tlak: %.1f hPa", id(s_weather_press).state) : std::string("Tlak: -- hPa"));
           text(id(weather_prec), ha && std::isfinite(id(s_weather_prec).state) ? str_sprintf("Padavine: %.1f mm", id(s_weather_prec).state) : std::string("Padavine: -- mm"));
 
-          // 6-dnevna napoved iz stringa "Dan|cond|hi|lo;Dan|cond|hi|lo;..."
-          {
-            std::string raw = id(ts_forecast).state;
-            // razbij po ';'
-            std::vector<std::string> day_tokens;
-            std::string cur;
-            for (char c : raw) { if (c == ';') { day_tokens.push_back(cur); cur.clear(); } else cur += c; }
-            if (!cur.empty()) day_tokens.push_back(cur);
+          // Vreme - napoved
+          if (id(forecast_ready)) {
+            lv_obj_t *dn_arr[5] = {id(fc_dn_0), id(fc_dn_1), id(fc_dn_2), id(fc_dn_3), id(fc_dn_4)};
+            lv_obj_t *ic_arr[5] = {id(fc_ic_0), id(fc_ic_1), id(fc_ic_2), id(fc_ic_3), id(fc_ic_4)};
+            lv_obj_t *hi_arr[5] = {id(fc_hi_0), id(fc_hi_1), id(fc_hi_2), id(fc_hi_3), id(fc_hi_4)};
+            lv_obj_t *lo_arr[5] = {id(fc_lo_0), id(fc_lo_1), id(fc_lo_2), id(fc_lo_3), id(fc_lo_4)};
 
-            lv_obj_t *dn_arr[6]   = {id(fc_dn_0), id(fc_dn_1), id(fc_dn_2), id(fc_dn_3), id(fc_dn_4), id(fc_dn_5)};
-            lv_obj_t *ic_arr[6]   = {id(fc_ic_0), id(fc_ic_1), id(fc_ic_2), id(fc_ic_3), id(fc_ic_4), id(fc_ic_5)};
-            lv_obj_t *hi_arr[6]   = {id(fc_hi_0), id(fc_hi_1), id(fc_hi_2), id(fc_hi_3), id(fc_hi_4), id(fc_hi_5)};
-            lv_obj_t *lo_arr[6]   = {id(fc_lo_0), id(fc_lo_1), id(fc_lo_2), id(fc_lo_3), id(fc_lo_4), id(fc_lo_5)};
+            std::string conds[5] = {id(fc_condition_0), id(fc_condition_1), id(fc_condition_2), id(fc_condition_3), id(fc_condition_4)};
+            float his[5] = {id(fc_temp_hi_0), id(fc_temp_hi_1), id(fc_temp_hi_2), id(fc_temp_hi_3), id(fc_temp_hi_4)};
+            float los[5] = {id(fc_temp_lo_0), id(fc_temp_lo_1), id(fc_temp_lo_2), id(fc_temp_lo_3), id(fc_temp_lo_4)};
+            std::string dts[5] = {id(fc_datetime_0), id(fc_datetime_1), id(fc_datetime_2), id(fc_datetime_3), id(fc_datetime_4)};
 
-            for (int i = 0; i < 6; i++) {
-              std::string dn = "--", cd = "--";
-              int hi = 0, lo = 0;
-              if (i < (int)day_tokens.size()) {
-                std::vector<std::string> parts;
-                std::string p;
-                for (char c : day_tokens[i]) { if (c == '|') { parts.push_back(p); p.clear(); } else p += c; }
-                if (!p.empty()) parts.push_back(p);
-                if (parts.size() == 4) {
-                  dn = parts[0]; cd = parts[1];
-                  hi = atoi(parts[2].c_str());
-                  lo = atoi(parts[3].c_str());
-                }
-              }
-              std::string icon = "\U000F0590";             // cloudy (privzeto)
+            const char* day_names[] = {"Ned","Pon","Tor","Sre","Čet","Pet","Sob"};
+
+            // Zellerjeva kongruenca: 0=Ned, 1=Pon, ... 6=Sob
+            auto weekday_from_iso = [](const std::string &iso) -> int {
+              if (iso.size() < 10) return -1;
+              int y = atoi(iso.substr(0, 4).c_str());
+              int m = atoi(iso.substr(5, 2).c_str());
+              int d = atoi(iso.substr(8, 2).c_str());
+              if (m < 3) { m += 12; y -= 1; }
+              int k = y % 100;
+              int j = y / 100;
+              int h = (d + 13 * (m + 1) / 5 + k + k / 4 + j / 4 + 5 * j) % 7;
+              // h: 0=Sob, 1=Ned, 2=Pon, 3=Tor, 4=Sre, 5=Čet, 6=Pet
+              int wd = (h + 6) % 7; // 0=Ned, 1=Pon, 2=Tor, 3=Sre, 4=Čet, 5=Pet, 6=Sob
+              return wd;
+            };
+
+            for (int i = 0; i < 5; i++) {
+              std::string icon = "\U000F0590";
+              std::string cd = conds[i];
               if      (cd == "sunny")           icon = "\U000F0599";
               else if (cd == "clear-night")     icon = "\U000F0594";
               else if (cd == "partlycloudy")    icon = "\U000F0595";
@@ -738,10 +878,14 @@ script:
               else if (cd == "windy")           icon = "\U000F059D";
               else if (cd == "windy-variant")   icon = "\U000F059D";
 
+              std::string dn = "--";
+              int wd = weekday_from_iso(dts[i]);
+              if (wd >= 0 && wd <= 6) dn = day_names[wd];
+
               lv_label_set_text(dn_arr[i], dn.c_str());
               lv_label_set_text(ic_arr[i], icon.c_str());
-              lv_label_set_text(hi_arr[i], str_sprintf("%d°", hi).c_str());
-              lv_label_set_text(lo_arr[i], str_sprintf("%d°", lo).c_str());
+              lv_label_set_text(hi_arr[i], str_sprintf("%.0f°", his[i]).c_str());
+              lv_label_set_text(lo_arr[i], str_sprintf("%.0f°", los[i]).c_str());
             }
           }
 
@@ -754,7 +898,6 @@ script:
                 - confirm_power_on
                 - confirm_power_off
 
-  # ---------- Odpri/zapri nastavitve ----------
   - id: open_settings
     mode: single
     then:
@@ -887,7 +1030,6 @@ script:
                 id(settings_status) = (id(dirty_heating) || id(dirty_dhw) || id(dirty_cooling) || id(dirty_mode) || id(dirty_power)) ? "Neshranjene spremembe" : "";
             - script.execute: refresh_ui
 
-  # ---------- Zapis posamezne vrednosti ----------
   - id: write_setting
     mode: single
     parameters:
@@ -1184,6 +1326,13 @@ interval:
   - interval: 30s
     then:
       - script.execute: sample_temperature_chart
+  - interval: 15min
+    then:
+      - if:
+          condition:
+            api.connected:
+          then:
+            - script.execute: fetch_forecast
   - interval: 1s
     then:
       - if:
@@ -1238,7 +1387,6 @@ font:
     bpp: 4
     glyphsets: [GF_Latin_Core]
 
-  # MDI ikone - osnovne + vremenske
   - file: https://raw.githubusercontent.com/Templarian/MaterialDesign-Webfont/v7.4.47/fonts/materialdesignicons-webfont.ttf
     id: mdi_30
     size: 30
@@ -1351,6 +1499,7 @@ lvgl:
             height: 46
             on_click:
               - script.execute: arm_return
+              - script.execute: fetch_forecast
               - lvgl.page.show: weather_page
             widgets:
               - label: { text: VREME, text_font: ms_16, align: CENTER, gesture_bubble: true, scrollable: false }
@@ -1731,7 +1880,7 @@ lvgl:
       gesture_bubble: false
 
     # ============================================================
-    # RELEJI / VENTILI
+    # RELEJI
     # ============================================================
     - id: relay_page
       bg_color: 1054759
@@ -2017,7 +2166,7 @@ lvgl:
       gesture_bubble: false
 
     # ============================================================
-    # VREME - s 6-dnevno napovedjo
+    # VREME - trenutno + 5-dnevna napoved
     # ============================================================
     - id: weather_page
       bg_color: 1054759
@@ -2036,7 +2185,6 @@ lvgl:
             widgets:
               - label: { text: "< OSNOVNO", text_font: ms_18, align: CENTER, gesture_bubble: true, scrollable: false }
 
-        # --- Trenutno vreme (levo) ---
         - obj:
             id: weather_main_card
             x: 20
@@ -2053,7 +2201,6 @@ lvgl:
               - label: { id: weather_temp, text: "-- °C", x: 90, y: 26, text_font: ms_36, text_color: 3718648, width: 260, gesture_bubble: true, scrollable: false }
               - label: { id: weather_cond, text: "--", x: 14, y: 96, text_font: ms_22, width: 340, text_color: 15857145, gesture_bubble: true, scrollable: false }
 
-        # --- Podrobnosti (desno) ---
         - obj:
             id: weather_details_card
             x: 410
@@ -2071,9 +2218,8 @@ lvgl:
               - label: { id: weather_wind,  text: "Veter: -- km/h", text_font: ms_18, x: 190, y: 40, width: 170, gesture_bubble: true, scrollable: false }
               - label: { id: weather_press, text: "Tlak: -- hPa",   text_font: ms_18, x: 14,  y: 78, width: 170, gesture_bubble: true, scrollable: false }
               - label: { id: weather_prec,  text: "Padavine: -- mm",text_font: ms_18, x: 190, y: 78, width: 170, gesture_bubble: true, scrollable: false }
-              - label: { text: "6-dnevna napoved spodaj.", text_font: ms_14, x: 14, y: 118, width: 340, text_color: 9741240, gesture_bubble: true, scrollable: false }
 
-        # --- 6-dnevna napoved ---
+        # 5-dnevna napoved
         - obj:
             id: forecast_card
             x: 20
@@ -2089,40 +2235,36 @@ lvgl:
               - label: { text: NAPOVED, text_font: ms_18, x: 14, y: 8, text_color: 16498468, gesture_bubble: true, scrollable: false }
 
               # Dan 0 (x=20)
-              - label: { id: fc_dn_0, text: "--", text_font: ms_18, x: 20, y: 42, width: 120, text_align: CENTER, gesture_bubble: true, scrollable: false }
-              - label: { id: fc_ic_0, text: "󰖐", text_font: mdi_48, x: 56, y: 72, width: 48, height: 54, text_color: 3718648, gesture_bubble: true, scrollable: false }
-              - label: { id: fc_hi_0, text: "--", text_font: ms_28, x: 20, y: 128, width: 120, text_align: CENTER, gesture_bubble: true, scrollable: false }
-              - label: { id: fc_lo_0, text: "--", text_font: ms_18, x: 20, y: 168, width: 120, text_align: CENTER, text_color: 9741240, gesture_bubble: true, scrollable: false }
+              - label: { id: fc_dn_0, text: "--", text_font: ms_18, x: 20, y: 42, width: 130, text_align: CENTER, gesture_bubble: true, scrollable: false }
+              - label: { id: fc_ic_0, text: "󰖐", text_font: mdi_48, x: 61, y: 72, width: 48, height: 54, text_color: 3718648, gesture_bubble: true, scrollable: false }
+              - label: { id: fc_hi_0, text: "--", text_font: ms_28, x: 20, y: 128, width: 130, text_align: CENTER, gesture_bubble: true, scrollable: false }
+              - label: { id: fc_lo_0, text: "--", text_font: ms_18, x: 20, y: 168, width: 130, text_align: CENTER, text_color: 9741240, gesture_bubble: true, scrollable: false }
 
-              # Dan 1 (x=140)
-              - label: { id: fc_dn_1, text: "--", text_font: ms_18, x: 140, y: 42, width: 120, text_align: CENTER, gesture_bubble: true, scrollable: false }
-              - label: { id: fc_ic_1, text: "󰖐", text_font: mdi_48, x: 176, y: 72, width: 48, height: 54, text_color: 3718648, gesture_bubble: true, scrollable: false }
-              - label: { id: fc_hi_1, text: "--", text_font: ms_28, x: 140, y: 128, width: 120, text_align: CENTER, gesture_bubble: true, scrollable: false }
-              - label: { id: fc_lo_1, text: "--", text_font: ms_18, x: 140, y: 168, width: 120, text_align: CENTER, text_color: 9741240, gesture_bubble: true, scrollable: false }
+              # Dan 1 (x=150)
+              - label: { id: fc_dn_1, text: "--", text_font: ms_18, x: 150, y: 42, width: 130, text_align: CENTER, gesture_bubble: true, scrollable: false }
+              - label: { id: fc_ic_1, text: "󰖐", text_font: mdi_48, x: 191, y: 72, width: 48, height: 54, text_color: 3718648, gesture_bubble: true, scrollable: false }
+              - label: { id: fc_hi_1, text: "--", text_font: ms_28, x: 150, y: 128, width: 130, text_align: CENTER, gesture_bubble: true, scrollable: false }
+              - label: { id: fc_lo_1, text: "--", text_font: ms_18, x: 150, y: 168, width: 130, text_align: CENTER, text_color: 9741240, gesture_bubble: true, scrollable: false }
 
-              # Dan 2 (x=260)
-              - label: { id: fc_dn_2, text: "--", text_font: ms_18, x: 260, y: 42, width: 120, text_align: CENTER, gesture_bubble: true, scrollable: false }
-              - label: { id: fc_ic_2, text: "󰖐", text_font: mdi_48, x: 296, y: 72, width: 48, height: 54, text_color: 3718648, gesture_bubble: true, scrollable: false }
-              - label: { id: fc_hi_2, text: "--", text_font: ms_28, x: 260, y: 128, width: 120, text_align: CENTER, gesture_bubble: true, scrollable: false }
-              - label: { id: fc_lo_2, text: "--", text_font: ms_18, x: 260, y: 168, width: 120, text_align: CENTER, text_color: 9741240, gesture_bubble: true, scrollable: false }
+              # Dan 2 (x=280)
+              - label: { id: fc_dn_2, text: "--", text_font: ms_18, x: 280, y: 42, width: 130, text_align: CENTER, gesture_bubble: true, scrollable: false }
+              - label: { id: fc_ic_2, text: "󰖐", text_font: mdi_48, x: 321, y: 72, width: 48, height: 54, text_color: 3718648, gesture_bubble: true, scrollable: false }
+              - label: { id: fc_hi_2, text: "--", text_font: ms_28, x: 280, y: 128, width: 130, text_align: CENTER, gesture_bubble: true, scrollable: false }
+              - label: { id: fc_lo_2, text: "--", text_font: ms_18, x: 280, y: 168, width: 130, text_align: CENTER, text_color: 9741240, gesture_bubble: true, scrollable: false }
 
-              # Dan 3 (x=380)
-              - label: { id: fc_dn_3, text: "--", text_font: ms_18, x: 380, y: 42, width: 120, text_align: CENTER, gesture_bubble: true, scrollable: false }
-              - label: { id: fc_ic_3, text: "󰖐", text_font: mdi_48, x: 416, y: 72, width: 48, height: 54, text_color: 3718648, gesture_bubble: true, scrollable: false }
-              - label: { id: fc_hi_3, text: "--", text_font: ms_28, x: 380, y: 128, width: 120, text_align: CENTER, gesture_bubble: true, scrollable: false }
-              - label: { id: fc_lo_3, text: "--", text_font: ms_18, x: 380, y: 168, width: 120, text_align: CENTER, text_color: 9741240, gesture_bubble: true, scrollable: false }
+              # Dan 3 (x=410)
+              - label: { id: fc_dn_3, text: "--", text_font: ms_18, x: 410, y: 42, width: 130, text_align: CENTER, gesture_bubble: true, scrollable: false }
+              - label: { id: fc_ic_3, text: "󰖐", text_font: mdi_48, x: 451, y: 72, width: 48, height: 54, text_color: 3718648, gesture_bubble: true, scrollable: false }
+              - label: { id: fc_hi_3, text: "--", text_font: ms_28, x: 410, y: 128, width: 130, text_align: CENTER, gesture_bubble: true, scrollable: false }
+              - label: { id: fc_lo_3, text: "--", text_font: ms_18, x: 410, y: 168, width: 130, text_align: CENTER, text_color: 9741240, gesture_bubble: true, scrollable: false }
 
-              # Dan 4 (x=500)
-              - label: { id: fc_dn_4, text: "--", text_font: ms_18, x: 500, y: 42, width: 120, text_align: CENTER, gesture_bubble: true, scrollable: false }
-              - label: { id: fc_ic_4, text: "󰖐", text_font: mdi_48, x: 536, y: 72, width: 48, height: 54, text_color: 3718648, gesture_bubble: true, scrollable: false }
-              - label: { id: fc_hi_4, text: "--", text_font: ms_28, x: 500, y: 128, width: 120, text_align: CENTER, gesture_bubble: true, scrollable: false }
-              - label: { id: fc_lo_4, text: "--", text_font: ms_18, x: 500, y: 168, width: 120, text_align: CENTER, text_color: 9741240, gesture_bubble: true, scrollable: false }
+              # Dan 4 (x=540)
+              - label: { id: fc_dn_4, text: "--", text_font: ms_18, x: 540, y: 42, width: 130, text_align: CENTER, gesture_bubble: true, scrollable: false }
+              - label: { id: fc_ic_4, text: "󰖐", text_font: mdi_48, x: 581, y: 72, width: 48, height: 54, text_color: 3718648, gesture_bubble: true, scrollable: false }
+              - label: { id: fc_hi_4, text: "--", text_font: ms_28, x: 540, y: 128, width: 130, text_align: CENTER, gesture_bubble: true, scrollable: false }
+              - label: { id: fc_lo_4, text: "--", text_font: ms_18, x: 540, y: 168, width: 130, text_align: CENTER, text_color: 9741240, gesture_bubble: true, scrollable: false }
 
-              # Dan 5 (x=620)
-              - label: { id: fc_dn_5, text: "--", text_font: ms_18, x: 620, y: 42, width: 120, text_align: CENTER, gesture_bubble: true, scrollable: false }
-              - label: { id: fc_ic_5, text: "󰖐", text_font: mdi_48, x: 656, y: 72, width: 48, height: 54, text_color: 3718648, gesture_bubble: true, scrollable: false }
-              - label: { id: fc_hi_5, text: "--", text_font: ms_28, x: 620, y: 128, width: 120, text_align: CENTER, gesture_bubble: true, scrollable: false }
-              - label: { id: fc_lo_5, text: "--", text_font: ms_18, x: 620, y: 168, width: 120, text_align: CENTER, text_color: 9741240, gesture_bubble: true, scrollable: false }
+        - label: { text: "Podatki: met.no (Home) – brano direktno iz HA", text_font: ms_14, x: 20, y: 452, text_color: 9741240, width: 760, gesture_bubble: true, scrollable: false }
 
       on_swipe_left:
         - lambda: !lambda 'lv_indev_wait_release(lv_indev_active());'
