@@ -17,15 +17,15 @@ substitutions:
   requested_mode_entity: select.nl_waveshare_nl_nastavljen_nacin
   mode_entity: sensor.nl_waveshare_nl_trenutni_nacin
 
-  # --- Releji / ventili ---
-  relay1_entity: switch.nl_waveshare_nl_crpalka_geo
-  relay2_entity: switch.nl_waveshare_nl_crpalka_ac
-  relay3_entity: switch.nl_waveshare_nl_rele_3_rezerva
-  relay4_entity: switch.nl_waveshare_nl_rele_4_rezerva
-  relay5_entity: switch.nl_waveshare_nl_ventil_dhw
-  relay6_entity: switch.nl_waveshare_nl_ventil_konvektorji
-  relay7_entity: switch.nl_waveshare_nl_ventil_radiatorji
-  relay8_entity: switch.nl_waveshare_nl_ventil_hp_tg
+  # --- Releji / ventili (format nlw_nl_*) ---
+  relay1_entity: switch.nlw_nl_crpalka_geo
+  relay2_entity: switch.nlw_nl_crpalka_ac
+  relay3_entity: switch.nlw_nl_rele_3_rezerva
+  relay4_entity: switch.nlw_nl_rele_4_rezerva
+  relay5_entity: switch.nlw_nl_ventil_dhw
+  relay6_entity: switch.nlw_nl_ventil_konvektorji
+  relay7_entity: switch.nlw_nl_ventil_radiatorji
+  relay8_entity: switch.nlw_nl_ventil_hp_tg
 
   # --- Stanje sistema ---
   err_state_entity: sensor.nl_waveshare_nl_stanje_napake
@@ -51,9 +51,6 @@ substitutions:
   weather_cond_entity: sensor.vreme_stanje
   weather_hum_entity: sensor.vreme_vlaga
   weather_wind_entity: sensor.vreme_veter
-
-  # --- Pisk ---
-  beep_action: script.nl_hmi_beep
 
 # ============================================================
 esphome:
@@ -197,7 +194,6 @@ sensor:
     id: cooling_target
     entity_id: ${cooling_target_entity}
     internal: true
-  # Status
   - platform: homeassistant
     id: s_freq
     entity_id: ${freq_entity}
@@ -234,7 +230,6 @@ sensor:
     id: s_comp_starts
     entity_id: ${comp_starts_entity}
     internal: true
-  # Vreme
   - platform: homeassistant
     id: s_weather_temp
     entity_id: ${weather_temp_entity}
@@ -293,7 +288,6 @@ text_sensor:
     id: relay8_state
     entity_id: ${relay8_entity}
     internal: true
-  # Status
   - platform: homeassistant
     id: ts_err_state
     entity_id: ${err_state_entity}
@@ -302,7 +296,6 @@ text_sensor:
     id: ts_err_codes
     entity_id: ${err_codes_entity}
     internal: true
-  # Vreme
   - platform: homeassistant
     id: ts_weather_cond
     entity_id: ${weather_cond_entity}
@@ -464,29 +457,11 @@ globals:
 # ============================================================
 script:
 
-  # ---------- Pisk + reset timerja ----------
-  - id: beep
-    mode: single
-    then:
-      - lambda: !lambda |-
-          if (id(auto_return_ms) > 0) id(auto_return_ms) = millis() + 30000;
-      - homeassistant.action:
-          action: ${beep_action}
-          on_error:
-            - lambda: !lambda |-
-                ESP_LOGD("hmi.beep", "beep action ni na voljo");
-
   - id: arm_return
     mode: single
     then:
       - lambda: !lambda |-
           id(auto_return_ms) = millis() + 30000;
-
-  - id: disarm_return
-    mode: single
-    then:
-      - lambda: !lambda |-
-          id(auto_return_ms) = 0;
 
   - id: return_home
     mode: single
@@ -669,13 +644,12 @@ script:
           relay(id(relay7_state).state, id(relay7_label), id(relay7_indicator));
           relay(id(relay8_state).state, id(relay8_label), id(relay8_indicator));
 
-          // --- Status stran ---
-          text(id(status_err_state), known(id(ts_err_state).state) ? id(ts_err_state).state : std::string("Ni napak"));
-          text(id(status_err_codes), known(id(ts_err_codes).state) ? id(ts_err_codes).state : std::string("--"));
-          bool err_active = ha && id(bs_err_active).state;
-          lv_obj_set_style_bg_color(id(status_err_indicator), lv_color_hex(err_active ? 0xF87171 : 0x4ADE80), LV_PART_MAIN);
-          lv_obj_set_style_text_color(id(status_err_label), lv_color_hex(err_active ? 0xF87171 : 0x4ADE80), LV_PART_MAIN);
-          text(id(status_err_label), !ha ? "BREZ PODATKA" : err_active ? "AKTIVNA NAPAKA" : "BREZ NAPAK");
+          // --- Status stran (z imeni) ---
+          text(id(status_err_label), !ha ? "BREZ PODATKA" : (ha && id(bs_err_active).state) ? "AKTIVNA NAPAKA" : "BREZ NAPAK");
+          lv_obj_set_style_text_color(id(status_err_label), lv_color_hex(!ha ? 0xFBBF24 : id(bs_err_active).state ? 0xF87171 : 0x4ADE80), LV_PART_MAIN);
+          lv_obj_set_style_bg_color(id(status_err_indicator), lv_color_hex(!ha ? 0xFBBF24 : id(bs_err_active).state ? 0xF87171 : 0x4ADE80), LV_PART_MAIN);
+          text(id(status_err_state), known(id(ts_err_state).state) ? std::string("Stanje: ") + id(ts_err_state).state : std::string("Stanje: ni napak"));
+          text(id(status_err_codes), known(id(ts_err_codes).state) ? std::string("Kode: ")   + id(ts_err_codes).state : std::string("Kode: --"));
 
           auto flow = [&](bool s, lv_obj_t *label, lv_obj_t *ind) {
             text(label, !ha ? "NI PODATKA" : s ? "PRETOK OK" : "NI PRETOKA");
@@ -686,25 +660,25 @@ script:
           flow(id(bs_flow_int).state, id(status_flow_int_label), id(status_flow_int_ind));
           flow(id(bs_flow_ext).state, id(status_flow_ext_label), id(status_flow_ext_ind));
 
-          text(id(status_freq),       ha && std::isfinite(id(s_freq).state)       ? str_sprintf("%.0f Hz", id(s_freq).state)       : std::string("-- Hz"));
-          text(id(status_current),    ha && std::isfinite(id(s_current).state)    ? str_sprintf("%.1f A",  id(s_current).state)    : std::string("-- A"));
-          text(id(status_geo),        ha && std::isfinite(id(s_geo_temp).state)   ? str_sprintf("%.1f °C", id(s_geo_temp).state)   : std::string("-- °C"));
-          text(id(status_water_in),   ha && std::isfinite(id(s_water_in).state)   ? str_sprintf("%.1f °C", id(s_water_in).state)   : std::string("-- °C"));
-          text(id(status_water_out),  ha && std::isfinite(id(s_water_out).state)  ? str_sprintf("%.1f °C", id(s_water_out).state)  : std::string("-- °C"));
-          text(id(status_hp_high),    ha && std::isfinite(id(s_hp_high).state)    ? str_sprintf("%.1f MPa", id(s_hp_high).state)   : std::string("-- MPa"));
-          text(id(status_hp_low),     ha && std::isfinite(id(s_hp_low).state)     ? str_sprintf("%.1f MPa", id(s_hp_low).state)    : std::string("-- MPa"));
-          text(id(status_comp_hours), ha && std::isfinite(id(s_comp_hours).state) ? str_sprintf("%.0f h",  id(s_comp_hours).state) : std::string("-- h"));
-          text(id(status_comp_starts),ha && std::isfinite(id(s_comp_starts).state)? str_sprintf("%.0f",    id(s_comp_starts).state): std::string("--"));
-          text(id(status_rs485), !ha ? "RS485 --" : id(bs_rs485).state ? "RS485 OK" : "RS485 BREZ");
+          text(id(status_freq),        ha && std::isfinite(id(s_freq).state)        ? str_sprintf("Frekvenca: %.0f Hz", id(s_freq).state)        : std::string("Frekvenca: -- Hz"));
+          text(id(status_current),     ha && std::isfinite(id(s_current).state)     ? str_sprintf("Tok: %.1f A",       id(s_current).state)      : std::string("Tok: -- A"));
+          text(id(status_geo),         ha && std::isfinite(id(s_geo_temp).state)    ? str_sprintf("Geo kolektor: %.1f °C", id(s_geo_temp).state) : std::string("Geo kolektor: -- °C"));
+          text(id(status_water_in),    ha && std::isfinite(id(s_water_in).state)    ? str_sprintf("Voda vhod: %.1f °C",   id(s_water_in).state)   : std::string("Voda vhod: -- °C"));
+          text(id(status_water_out),   ha && std::isfinite(id(s_water_out).state)   ? str_sprintf("Voda izhod: %.1f °C",  id(s_water_out).state)  : std::string("Voda izhod: -- °C"));
+          text(id(status_hp_high),     ha && std::isfinite(id(s_hp_high).state)     ? str_sprintf("Visok: %.1f MPa",      id(s_hp_high).state)    : std::string("Visok: -- MPa"));
+          text(id(status_hp_low),      ha && std::isfinite(id(s_hp_low).state)      ? str_sprintf("Nizek: %.1f MPa",      id(s_hp_low).state)     : std::string("Nizek: -- MPa"));
+          text(id(status_comp_hours),  ha && std::isfinite(id(s_comp_hours).state)  ? str_sprintf("Ure: %.0f h",          id(s_comp_hours).state) : std::string("Ure: -- h"));
+          text(id(status_comp_starts), ha && std::isfinite(id(s_comp_starts).state) ? str_sprintf("Zagoni: %.0f",         id(s_comp_starts).state): std::string("Zagoni: --"));
+          text(id(status_rs485), !ha ? "RS485: --" : id(bs_rs485).state ? "RS485: OK" : "RS485: BREZ");
           lv_obj_set_style_text_color(id(status_rs485), lv_color_hex(!ha ? 0xFBBF24 : id(bs_rs485).state ? 0x4ADE80 : 0xF87171), LV_PART_MAIN);
-          text(id(status_defrost), !ha ? "--" : id(bs_defrost).state ? "ODTALJEVANJE" : "MIRUJE");
-          text(id(status_steril),  !ha ? "--" : id(bs_steril).state  ? "STERILIZACIJA" : "MIRUJE");
+          text(id(status_defrost), !ha ? "Odtaljevanje: --" : id(bs_defrost).state ? "Odtaljevanje: AKTIVNO" : "Odtaljevanje: miruje");
+          text(id(status_steril),  !ha ? "Sterilizacija: --" : id(bs_steril).state  ? "Sterilizacija: AKTIVNA" : "Sterilizacija: miruje");
 
-          // --- Vreme ---
+          // --- Vreme (z imeni) ---
           text(id(weather_temp), ha && std::isfinite(id(s_weather_temp).state) ? str_sprintf("%.1f °C", id(s_weather_temp).state) : std::string("-- °C"));
           text(id(weather_cond), known(id(ts_weather_cond).state) ? id(ts_weather_cond).state : std::string("--"));
-          text(id(weather_hum),  ha && std::isfinite(id(s_weather_hum).state)  ? str_sprintf("%.0f %%",    id(s_weather_hum).state)  : std::string("-- %"));
-          text(id(weather_wind), ha && std::isfinite(id(s_weather_wind).state) ? str_sprintf("%.0f km/h",  id(s_weather_wind).state) : std::string("-- km/h"));
+          text(id(weather_hum),  ha && std::isfinite(id(s_weather_hum).state)  ? str_sprintf("Vlaga: %.0f %%",   id(s_weather_hum).state)  : std::string("Vlaga: -- %"));
+          text(id(weather_wind), ha && std::isfinite(id(s_weather_wind).state) ? str_sprintf("Veter: %.0f km/h", id(s_weather_wind).state) : std::string("Veter: -- km/h"));
 
       - if:
           condition:
@@ -973,7 +947,7 @@ script:
                 && (!id(dirty_dhw)     || (std::isfinite(id(dhw_target).state)     && std::isfinite(id(draft_dhw))     && id(draft_dhw)     >= 10 && id(draft_dhw)     <= 60))
                 && (!id(dirty_cooling) || (std::isfinite(id(cooling_target).state) && std::isfinite(id(draft_cooling)) && id(draft_cooling) >= 10 && id(draft_cooling) <= 25))
                 && (!id(dirty_mode)    || ((id(requested_mode).state == "Ogrevanje" || id(requested_mode).state == "Sanitarna voda" || id(requested_mode).state == "Hlajenje" || id(requested_mode).state == "Ogrevanje + sanitarna voda" || id(requested_mode).state == "Hlajenje + sanitarna voda")
-                && (id(draft_mode) == "Ogrevanje" || id(draft_mode) == "Sanitarna voda" || id(draft_mode) == "Hlajenje" || id(draft_mode) == "Ogrevanje + sanitarna voda" || id(draft_mode) == "Hlajenje + sanitarna voda")))
+                                       && (id(draft_mode) == "Ogrevanje" || id(draft_mode) == "Sanitarna voda" || id(draft_mode) == "Hlajenje" || id(draft_mode) == "Ogrevanje + sanitarna voda" || id(draft_mode) == "Hlajenje + sanitarna voda")))
                 && (!id(dirty_power)   || ((id(hp_power_state).state == "on" || id(hp_power_state).state == "off") && id(draft_power_known)));
           then:
             - lambda: !lambda |-
@@ -1184,8 +1158,11 @@ lvgl:
   displays: [lcd]
   touchscreens:
     - touchscreen_id: touch
+      long_press_time: 2000ms
+      long_press_repeat_time: 2000ms
   default_font: montserrat_20
   buffer_size: 25%
+  
   theme:
     label:
       text_color: 15857145
@@ -1209,14 +1186,12 @@ lvgl:
           text: PREKLICI
           height: 58
           on_click:
-            - script.execute: beep
             - lvgl.widget.hide: confirm_power_on
         - id: confirm_on_button
           text: POTRDI SAVE
           height: 58
           bg_color: 1467700
           on_click:
-            - script.execute: beep
             - lvgl.widget.hide: confirm_power_on
             - script.execute: save_settings
     - id: confirm_power_off
@@ -1230,14 +1205,12 @@ lvgl:
           text: PREKLICI
           height: 58
           on_click:
-            - script.execute: beep
             - lvgl.widget.hide: confirm_power_off
         - id: confirm_off_button
           text: POTRDI SAVE
           height: 58
           bg_color: 10033947
           on_click:
-            - script.execute: beep
             - lvgl.widget.hide: confirm_power_off
             - script.execute: save_settings
 
@@ -1267,7 +1240,6 @@ lvgl:
             width: 96
             height: 46
             on_click:
-              - script.execute: beep
               - script.execute: arm_return
               - lvgl.page.show: status_page
             widgets:
@@ -1279,7 +1251,6 @@ lvgl:
             width: 96
             height: 46
             on_click:
-              - script.execute: beep
               - script.execute: arm_return
               - lvgl.page.show: weather_page
             widgets:
@@ -1291,13 +1262,11 @@ lvgl:
             width: 102
             height: 46
             on_click:
-              - script.execute: beep
               - script.execute: arm_return
               - lvgl.page.show: relay_page
             widgets:
               - label: { text: RELEJI >, text_font: montserrat_14, align: CENTER, gesture_bubble: true, scrollable: false }
 
-        # Kartice HP OUT / DHW / TG
         - obj:
             id: hpout_card
             x: 20
@@ -1347,7 +1316,6 @@ lvgl:
               - label: { text: "󰈸", x: 10, y: 19, text_font: mdi_48, text_color: 16281969, width: 52, height: 54, gesture_bubble: true, scrollable: false }
               - label: { id: tg_label, text: "-- °C", x: 70, y: 36, text_font: montserrat_28, text_color: 16281969, width: 154, gesture_bubble: true, scrollable: false }
 
-        # Graf
         - obj:
             id: graph_host
             x: 20
@@ -1370,7 +1338,6 @@ lvgl:
               - label: { text: "-30 min", text_font: montserrat_14, x: 238, y: 246, text_color: 9741240, gesture_bubble: true, scrollable: false }
               - label: { text: "zdaj",   text_font: montserrat_14, x: 457, y: 246, text_color: 9741240, gesture_bubble: true, scrollable: false }
 
-        # Kartica NULITE (povzetek + vstop v nastavitve)
         - button:
             id: settings_card
             x: 548
@@ -1381,12 +1348,12 @@ lvgl:
             border_width: 0
             radius: 12
             bg_color: 1976635
-            on_click:
-              - script.execute: beep
+            on_long_press:
               - script.execute: open_settings
             widgets:
               - label: { text: NULITE, x: 14, y: 15, text_font: montserrat_20, gesture_bubble: true, scrollable: false }
               - label: { text: ">",     x: 204, y: 15, text_font: montserrat_20, text_color: 9741240, gesture_bubble: true, scrollable: false }
+              - label: { text: "PRIDRZI 2s", x: 14, y: 244, text_font: montserrat_12, text_color: 9741240, gesture_bubble: true, scrollable: false }
               - obj:
                   id: home_power_strip
                   x: 14
@@ -1408,18 +1375,16 @@ lvgl:
 
       on_swipe_left:
         - lambda: !lambda 'lv_indev_wait_release(lv_indev_active());'
-        - script.execute: beep
         - script.execute: arm_return
         - lvgl.page.show: { id: status_page, animation: MOVE_LEFT, time: 200ms }
       on_swipe_right:
         - lambda: !lambda 'lv_indev_wait_release(lv_indev_active());'
-        - script.execute: beep
         - script.execute: arm_return
-        - lvgl.page.show: { id: weather_page, animation: MOVE_RIGHT, time: 200ms }
+        - lvgl.page.show: { id: relay_page, animation: MOVE_RIGHT, time: 200ms }
       gesture_bubble: false
 
     # ============================================================
-    # NASTAVITVE
+    # NASTAVITVE (brez swipe)
     # ============================================================
     - id: settings_page
       bg_color: 1054759
@@ -1437,7 +1402,6 @@ lvgl:
             border_width: 0
             bg_color: 3359061
             on_click:
-              - script.execute: beep
               - script.execute: edit_power
             widgets:
               - label: { id: settings_power_icon,  text: "󰐥", x: 10, y: 8, text_font: mdi_30, text_color: 9741240, width: 32, height: 34, gesture_bubble: true, scrollable: false }
@@ -1446,7 +1410,6 @@ lvgl:
         - label: { text: IZBERI NACIN DELOVANJA, x: 20, y: 104, text_font: montserrat_14, text_color: 9741240, gesture_bubble: true, scrollable: false }
         - label: { text: CILJNE TEMPERATURE,      x: 456, y: 104, text_font: montserrat_14, text_color: 9741240, gesture_bubble: true, scrollable: false }
 
-        # Mode buttons
         - button:
             id: mode_button_0
             x: 20
@@ -1457,7 +1420,6 @@ lvgl:
             border_width: 0
             bg_color: 3359061
             on_click:
-              - script.execute: beep
               - script.execute: { id: edit_mode, wanted: Ogrevanje }
             widgets:
               - label: { id: mode_icon_0, text: "󰈸", x: 14, y: 10, text_font: mdi_30, text_color: 13358561, width: 32, height: 34, gesture_bubble: true, scrollable: false }
@@ -1472,7 +1434,6 @@ lvgl:
             border_width: 0
             bg_color: 3359061
             on_click:
-              - script.execute: beep
               - script.execute: { id: edit_mode, wanted: Sanitarna voda }
             widgets:
               - label: { id: mode_icon_1, text: "󰖌", x: 14, y: 10, text_font: mdi_30, text_color: 13358561, width: 32, height: 34, gesture_bubble: true, scrollable: false }
@@ -1487,7 +1448,6 @@ lvgl:
             border_width: 0
             bg_color: 3359061
             on_click:
-              - script.execute: beep
               - script.execute: { id: edit_mode, wanted: Hlajenje }
             widgets:
               - label: { id: mode_icon_2, text: "󰜗", x: 14, y: 10, text_font: mdi_30, text_color: 13358561, width: 32, height: 34, gesture_bubble: true, scrollable: false }
@@ -1502,7 +1462,6 @@ lvgl:
             border_width: 0
             bg_color: 3359061
             on_click:
-              - script.execute: beep
               - script.execute: { id: edit_mode, wanted: "Ogrevanje + sanitarna voda" }
             widgets:
               - label: { id: mode_icon_3, text: "󰈸", x: 14, y: 10, text_font: mdi_30, text_color: 13358561, width: 32, height: 34, gesture_bubble: true, scrollable: false }
@@ -1517,13 +1476,11 @@ lvgl:
             border_width: 0
             bg_color: 3359061
             on_click:
-              - script.execute: beep
               - script.execute: { id: edit_mode, wanted: "Hlajenje + sanitarna voda" }
             widgets:
               - label: { id: mode_icon_4, text: "󰜗", x: 14, y: 10, text_font: mdi_30, text_color: 13358561, width: 32, height: 34, gesture_bubble: true, scrollable: false }
               - label: { id: mode_text_4, text: "Hlajenje + DHW", x: 58, y: 15, text_font: montserrat_18, width: 346, gesture_bubble: true, scrollable: false }
 
-        # Ciljne temperature
         - obj:
             id: heating_settings_card
             x: 456
@@ -1548,7 +1505,6 @@ lvgl:
                   pad_all: 0
                   border_width: 0
                   on_click:
-                    - script.execute: beep
                     - script.execute: { id: edit_heating, delta: -1.0 }
                   widgets:
                     - label: { text: "-", align: CENTER, text_font: montserrat_28, gesture_bubble: true, scrollable: false }
@@ -1562,7 +1518,6 @@ lvgl:
                   pad_all: 0
                   border_width: 0
                   on_click:
-                    - script.execute: beep
                     - script.execute: { id: edit_heating, delta: 1.0 }
                   widgets:
                     - label: { text: "+", align: CENTER, text_font: montserrat_28, gesture_bubble: true, scrollable: false }
@@ -1591,7 +1546,6 @@ lvgl:
                   pad_all: 0
                   border_width: 0
                   on_click:
-                    - script.execute: beep
                     - script.execute: { id: edit_dhw, delta: -1.0 }
                   widgets:
                     - label: { text: "-", align: CENTER, text_font: montserrat_28, gesture_bubble: true, scrollable: false }
@@ -1605,7 +1559,6 @@ lvgl:
                   pad_all: 0
                   border_width: 0
                   on_click:
-                    - script.execute: beep
                     - script.execute: { id: edit_dhw, delta: 1.0 }
                   widgets:
                     - label: { text: "+", align: CENTER, text_font: montserrat_28, gesture_bubble: true, scrollable: false }
@@ -1634,7 +1587,6 @@ lvgl:
                   pad_all: 0
                   border_width: 0
                   on_click:
-                    - script.execute: beep
                     - script.execute: { id: edit_cooling, delta: -1.0 }
                   widgets:
                     - label: { text: "-", align: CENTER, text_font: montserrat_28, gesture_bubble: true, scrollable: false }
@@ -1648,7 +1600,6 @@ lvgl:
                   pad_all: 0
                   border_width: 0
                   on_click:
-                    - script.execute: beep
                     - script.execute: { id: edit_cooling, delta: 1.0 }
                   widgets:
                     - label: { text: "+", align: CENTER, text_font: montserrat_28, gesture_bubble: true, scrollable: false }
@@ -1664,7 +1615,6 @@ lvgl:
             border_width: 0
             bg_color: 1467700
             on_click:
-              - script.execute: beep
               - script.execute: request_save
             widgets:
               - label: { text: SAVE, align: CENTER, text_font: montserrat_18, gesture_bubble: true, scrollable: false }
@@ -1677,7 +1627,6 @@ lvgl:
             pad_all: 0
             border_width: 0
             on_click:
-              - script.execute: beep
               - script.execute: exit_settings
             widgets:
               - label: { text: EXIT, align: CENTER, text_font: montserrat_18, gesture_bubble: true, scrollable: false }
@@ -1700,7 +1649,6 @@ lvgl:
             width: 136
             height: 46
             on_click:
-              - script.execute: beep
               - script.execute: return_home
             widgets:
               - label: { text: "< OSNOVNO", text_font: montserrat_18, align: CENTER, gesture_bubble: true, scrollable: false }
@@ -1829,14 +1777,11 @@ lvgl:
         - label: { id: relay_connection_label, text: Cakam Home Assistant, text_font: montserrat_16, x: 20, y: 440, width: 760, gesture_bubble: true, scrollable: false }
       on_swipe_left:
         - lambda: !lambda 'lv_indev_wait_release(lv_indev_active());'
-        - script.execute: beep
-        - script.execute: arm_return
-        - lvgl.page.show: { id: home_page, animation: MOVE_LEFT, time: 200ms }
+        - script.execute: return_home
       on_swipe_right:
         - lambda: !lambda 'lv_indev_wait_release(lv_indev_active());'
-        - script.execute: beep
         - script.execute: arm_return
-        - lvgl.page.show: { id: home_page, animation: MOVE_RIGHT, time: 200ms }
+        - lvgl.page.show: { id: weather_page, animation: MOVE_RIGHT, time: 200ms }
       gesture_bubble: false
 
     # ============================================================
@@ -1855,12 +1800,10 @@ lvgl:
             width: 136
             height: 46
             on_click:
-              - script.execute: beep
               - script.execute: return_home
             widgets:
               - label: { text: "< OSNOVNO", text_font: montserrat_18, align: CENTER, gesture_bubble: true, scrollable: false }
 
-        # Levo - napake
         - obj:
             id: status_err_card
             x: 20
@@ -1879,7 +1822,6 @@ lvgl:
               - label: { id: status_err_state, text: "Stanje: --", text_font: montserrat_14, x: 14, y: 62, width: 340, text_color: 15857145, gesture_bubble: true, scrollable: false }
               - label: { id: status_err_codes, text: "Kode: --",   text_font: montserrat_14, x: 14, y: 92, width: 340, text_color: 15857145, gesture_bubble: true, scrollable: false }
 
-        # Levo - pretočna stikala
         - obj:
             id: status_flow_card
             x: 20
@@ -1900,7 +1842,6 @@ lvgl:
               - label: { id: status_flow_ext_label, text: NI PODATKA, text_font: montserrat_16, x: 190, y: 74, text_color: 16498468, gesture_bubble: true, scrollable: false }
               - obj: { id: status_flow_ext_ind, x: 334, y: 76, width: 18, height: 18, radius: 9, bg_color: 16498468, border_width: 0, pad_all: 0, clickable: false, gesture_bubble: true, scrollable: false }
 
-        # Levo - ostalo (RS485, odtaljevanje, sterilizacija)
         - obj:
             id: status_misc_card
             x: 20
@@ -1914,11 +1855,10 @@ lvgl:
             scrollable: false
             widgets:
               - label: { text: POVEZAVA IN PROCESI, text_font: montserrat_16, x: 14, y: 8, text_color: 16498468, gesture_bubble: true, scrollable: false }
-              - label: { id: status_rs485,   text: RS485 --, text_font: montserrat_16, x: 14,  y: 40, text_color: 15857145, gesture_bubble: true, scrollable: false }
-              - label: { id: status_defrost, text: --,       text_font: montserrat_16, x: 190, y: 40, text_color: 15857145, gesture_bubble: true, scrollable: false }
-              - label: { id: status_steril,  text: --,       text_font: montserrat_16, x: 14,  y: 68, text_color: 15857145, gesture_bubble: true, scrollable: false }
+              - label: { id: status_rs485,   text: "RS485: --", text_font: montserrat_16, x: 14,  y: 40, text_color: 15857145, gesture_bubble: true, scrollable: false }
+              - label: { id: status_defrost, text: "Odtaljevanje: --", text_font: montserrat_14, x: 190, y: 40, text_color: 15857145, gesture_bubble: true, scrollable: false }
+              - label: { id: status_steril,  text: "Sterilizacija: --", text_font: montserrat_14, x: 14,  y: 68, text_color: 15857145, gesture_bubble: true, scrollable: false }
 
-        # Desno - kompresor
         - obj:
             id: status_comp_card
             x: 410
@@ -1937,7 +1877,6 @@ lvgl:
               - label: { id: status_comp_hours, text: "Ure: -- h",        text_font: montserrat_14, x: 14,  y: 90, width: 170, gesture_bubble: true, scrollable: false }
               - label: { id: status_comp_starts,text: "Zagoni: --",       text_font: montserrat_14, x: 190, y: 90, width: 170, gesture_bubble: true, scrollable: false }
 
-        # Desno - temperature
         - obj:
             id: status_temp_card
             x: 410
@@ -1955,7 +1894,6 @@ lvgl:
               - label: { id: status_water_in,  text: "Voda vhod: -- °C",    text_font: montserrat_16, x: 14,  y: 62, width: 170, gesture_bubble: true, scrollable: false }
               - label: { id: status_water_out, text: "Voda izhod: -- °C",   text_font: montserrat_16, x: 190, y: 62, width: 170, gesture_bubble: true, scrollable: false }
 
-        # Desno - tlaka
         - obj:
             id: status_press_card
             x: 410
@@ -1974,14 +1912,11 @@ lvgl:
 
       on_swipe_left:
         - lambda: !lambda 'lv_indev_wait_release(lv_indev_active());'
-        - script.execute: beep
         - script.execute: arm_return
-        - lvgl.page.show: { id: home_page, animation: MOVE_LEFT, time: 200ms }
+        - lvgl.page.show: { id: weather_page, animation: MOVE_LEFT, time: 200ms }
       on_swipe_right:
         - lambda: !lambda 'lv_indev_wait_release(lv_indev_active());'
-        - script.execute: beep
-        - script.execute: arm_return
-        - lvgl.page.show: { id: home_page, animation: MOVE_RIGHT, time: 200ms }
+        - script.execute: return_home
       gesture_bubble: false
 
     # ============================================================
@@ -2000,7 +1935,6 @@ lvgl:
             width: 136
             height: 46
             on_click:
-              - script.execute: beep
               - script.execute: return_home
             widgets:
               - label: { text: "< OSNOVNO", text_font: montserrat_18, align: CENTER, gesture_bubble: true, scrollable: false }
@@ -2042,12 +1976,10 @@ lvgl:
 
       on_swipe_left:
         - lambda: !lambda 'lv_indev_wait_release(lv_indev_active());'
-        - script.execute: beep
         - script.execute: arm_return
-        - lvgl.page.show: { id: home_page, animation: MOVE_LEFT, time: 200ms }
+        - lvgl.page.show: { id: relay_page, animation: MOVE_LEFT, time: 200ms }
       on_swipe_right:
         - lambda: !lambda 'lv_indev_wait_release(lv_indev_active());'
-        - script.execute: beep
         - script.execute: arm_return
-        - lvgl.page.show: { id: home_page, animation: MOVE_RIGHT, time: 200ms }
+        - lvgl.page.show: { id: status_page, animation: MOVE_RIGHT, time: 200ms }
       gesture_bubble: false
