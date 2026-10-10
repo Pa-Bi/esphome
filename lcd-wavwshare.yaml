@@ -26,8 +26,8 @@ substitutions:
   requested_mode_entity: select.nl_waveshare_nl_nastavljen_nacin
   relay1_entity: switch.nlw_nl_crpalka_geo
   relay2_entity: switch.nlw_nl_crpalka_ac
-  relay3_entity: switch.nlw_nl_3_rezerva
-  relay4_entity: switch.nlw_nl_4_rezerva
+  relay3_entity: switch.nlw_nl_rele_3_rezerva
+  relay4_entity: switch.nlw_nl_rele_4_rezerva
   relay5_entity: switch.nlw_nl_ventil_dhw
   relay6_entity: switch.nlw_nl_ventil_konvektorji
   relay7_entity: switch.nlw_nl_ventil_radiatorji
