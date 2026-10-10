@@ -33,7 +33,7 @@ psram:
   ignore_not_found: false
 
 logger:
-  level: WARN
+  level: DEBUG
   baud_rate: 0
 
 # V produkciji lahko dodas lasten api.encryption.key.
