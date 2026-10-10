@@ -43,7 +43,7 @@ substitutions:
   steril_entity: binary_sensor.nl_waveshare_nl_sterilizacija
 
   # Vreme - direktno iz HA vremenske entitete
-  weather_entity: weather.home
+  weather_entity: weather.vremenska_napoved_home
 
 # ============================================================
 esphome:
