@@ -58,7 +58,7 @@ i2c:
   id: lcd_i2c
   sda: GPIO8
   scl: GPIO9
-  scan: false
+  scan: true
   frequency: 100kHz
 
 ch422g:
