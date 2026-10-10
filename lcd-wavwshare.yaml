@@ -973,7 +973,7 @@ script:
                 && (!id(dirty_dhw)     || (std::isfinite(id(dhw_target).state)     && std::isfinite(id(draft_dhw))     && id(draft_dhw)     >= 10 && id(draft_dhw)     <= 60))
                 && (!id(dirty_cooling) || (std::isfinite(id(cooling_target).state) && std::isfinite(id(draft_cooling)) && id(draft_cooling) >= 10 && id(draft_cooling) <= 25))
                 && (!id(dirty_mode)    || ((id(requested_mode).state == "Ogrevanje" || id(requested_mode).state == "Sanitarna voda" || id(requested_mode).state == "Hlajenje" || id(requested_mode).state == "Ogrevanje + sanitarna voda" || id(requested_mode).state == "Hlajenje + sanitarna voda")
-                                       && (id(draft_mode) == "Ogrevanje" || id(draft_mode == "Sanitarna voda" || id(draft_mode) == "Hlajenje" || id(draft_mode) == "Ogrevanje + sanitarna voda" || id(draft_mode) == "Hlajenje + sanitarna voda")))
+                && (id(draft_mode) == "Ogrevanje" || id(draft_mode) == "Sanitarna voda" || id(draft_mode) == "Hlajenje" || id(draft_mode) == "Ogrevanje + sanitarna voda" || id(draft_mode) == "Hlajenje + sanitarna voda")))
                 && (!id(dirty_power)   || ((id(hp_power_state).state == "on" || id(hp_power_state).state == "off") && id(draft_power_known)));
           then:
             - lambda: !lambda |-
