@@ -270,7 +270,7 @@ switch:
     name: "NL ventil konvektorji"
     pin:
       <<: *waveshare_relay_pin
-      number: 5
+      number: 6
     restore_mode: RESTORE_DEFAULT_OFF
 
   - platform: gpio
@@ -278,7 +278,7 @@ switch:
     name: "NL ventil radiatorji"
     pin:
       <<: *waveshare_relay_pin
-      number: 6
+      number: 5
     restore_mode: RESTORE_DEFAULT_OFF
 
   - platform: gpio
