@@ -39,7 +39,7 @@ web_server:
   local: true
   include_internal: false
   auth:
-    username: admin
+    username: PaBi
     password: !secret wifi_password
 
 # ============================================================
