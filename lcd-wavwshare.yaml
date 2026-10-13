@@ -1514,8 +1514,8 @@ lvgl:
   displays: [lcd]
   touchscreens:
     - touchscreen_id: touch
-      long_press_time: 2000ms
-      long_press_repeat_time: 2000ms
+      long_press_time: 1000ms
+      long_press_repeat_time: 1000ms
   default_font: ms_22
   buffer_size: 25%
   theme:
@@ -1540,6 +1540,13 @@ lvgl:
                   id(screensaver_active) = true;
                   id(auto_return_ms) = 0;
               - lvgl.page.show: screensaver_page
+    - timeout: 5min
+      then:
+        - if:
+            condition:
+              lambda: return id(screensaver_active) && !id(settings_active) && !id(save_busy);
+            then:
+              - switch.turn_off: lcd_backlight
 
   on_boot:
     - script.execute: init_temperature_chart
@@ -2496,7 +2503,7 @@ lvgl:
         - lvgl.page.show: { id: status_page, animation: MOVE_RIGHT, time: 200ms }
       gesture_bubble: false
 
-    # Ohranjevalnik: prvi dotik samo vrne osnovno stran.
+    # Ohranjevalnik: dotik prizge uro; drzanje 1 s vrne osnovno stran.
     - id: screensaver_page
       bg_color: 0x050A12
       pad_all: 0
@@ -2513,10 +2520,13 @@ lvgl:
             radius: 0
             pad_all: 0
             shadow_width: 0
-            on_release:
+            on_press:
+              - switch.turn_on: lcd_backlight
+            on_long_press:
               - lambda: |-
                   id(screensaver_active) = false;
                   lv_indev_wait_release(lv_indev_active());
+              - switch.turn_on: lcd_backlight
               - script.execute: return_home
             widgets:
               - obj:
