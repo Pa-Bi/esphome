@@ -354,6 +354,46 @@ binary_sensor:
 # Globali
 # ============================================================
 globals:
+  - id: hist_stamp
+    type: std::vector<uint32_t>
+    restore_value: false
+    initial_value: 'std::vector<uint32_t>(2881, 0)'
+  - id: hist_nl
+    type: std::vector<int32_t>
+    restore_value: false
+    initial_value: 'std::vector<int32_t>(2881, -32768)'
+  - id: hist_dhw
+    type: std::vector<int32_t>
+    restore_value: false
+    initial_value: 'std::vector<int32_t>(2881, -32768)'
+  - id: hist_tg
+    type: std::vector<int32_t>
+    restore_value: false
+    initial_value: 'std::vector<int32_t>(2881, -32768)'
+  - id: graph_hours
+    type: int
+    restore_value: false
+    initial_value: '1'
+  - id: graph_end
+    type: uint32_t
+    restore_value: false
+    initial_value: '0'
+  - id: graph_selected
+    type: uint32_t
+    restore_value: false
+    initial_value: '0'
+  - id: graph_press_x
+    type: int
+    restore_value: false
+    initial_value: '0'
+  - id: graph_drag_end
+    type: uint32_t
+    restore_value: false
+    initial_value: '0'
+  - id: graph_dragged
+    type: bool
+    restore_value: false
+    initial_value: 'false'
   - id: screensaver_active
     type: bool
     restore_value: false
@@ -639,11 +679,11 @@ script:
           if (id(temperature_chart) != nullptr) return;
           auto *chart = lv_chart_create(id(graph_host));
           id(temperature_chart) = chart;
-          lv_obj_set_pos(chart, 42, 36);
-          lv_obj_set_size(chart, 452, 204);
+          lv_obj_set_pos(chart, 42, 44);
+          lv_obj_set_size(chart, 452, 150);
           lv_obj_remove_flag(chart, LV_OBJ_FLAG_CLICKABLE);
           lv_obj_remove_flag(chart, LV_OBJ_FLAG_SCROLLABLE);
-          lv_obj_add_flag(chart, LV_OBJ_FLAG_GESTURE_BUBBLE);
+          lv_obj_remove_flag(chart, LV_OBJ_FLAG_GESTURE_BUBBLE);
           lv_obj_set_style_bg_opa(chart, LV_OPA_TRANSP, LV_PART_MAIN);
           lv_obj_set_style_border_width(chart, 0, LV_PART_MAIN);
           lv_obj_set_style_pad_all(chart, 0, LV_PART_MAIN);
@@ -660,41 +700,81 @@ script:
           id(chart_dhw)   = lv_chart_add_series(chart, lv_color_hex(0x00D5E8), LV_CHART_AXIS_PRIMARY_Y);
           id(chart_tg)    = lv_chart_add_series(chart, lv_color_hex(0xFF3030), LV_CHART_AXIS_PRIMARY_Y);
           lv_chart_refresh(chart);
+          lv_obj_move_foreground(id(graph_touch));
 
   - id: sample_temperature_chart
     mode: single
     then:
-      - lambda: !lambda |-
-          auto *chart = id(temperature_chart);
-          if (chart == nullptr) return;
-          const bool ha = id(panel_api).is_connected_with_state_subscription();
-          auto value = [ha](float t) -> int32_t {
-            if (!ha || !std::isfinite(t) || t < -100 || t > 200) return LV_CHART_POINT_NONE;
-            return static_cast<int32_t>(lroundf(t * 10.0f));
+      - lambda: |-
+          auto now = id(panel_time).now();
+          if (!now.is_valid()) return;
+          const uint32_t slot = now.timestamp / 30;
+          const int i = slot % 2881;
+          const bool online = id(panel_api).is_connected_with_state_subscription();
+          auto value = [online](float v) -> int32_t {
+            return online && std::isfinite(v) && v >= -100 && v <= 200 ? int32_t(lroundf(v * 10)) : -32768;
           };
-          lv_chart_set_next_value(chart, id(chart_hpout), value(id(t_hpout).state));
-          lv_chart_set_next_value(chart, id(chart_dhw),   value(id(t_dhw).state));
-          lv_chart_set_next_value(chart, id(chart_tg),    value(id(t_tg).state));
-          if (id(chart_samples) < 121) id(chart_samples)++;
-          int32_t minimum = 100000, maximum = -100000;
+          id(hist_stamp)[i] = slot;
+          id(hist_nl)[i] = value(id(t_hpout).state);
+          id(hist_dhw)[i] = value(id(t_dhw).state);
+          id(hist_tg)[i] = value(id(t_tg).state);
+      - script.execute: render_history
+
+  - id: render_history
+    mode: single
+    then:
+      - lambda: |-
+          auto *chart = id(temperature_chart);
+          auto now = id(panel_time).now();
+          if (chart == nullptr || !now.is_valid()) return;
+          const uint32_t latest = now.timestamp / 30;
+          const uint32_t span = id(graph_hours) * 120;
+          uint32_t end = id(graph_end) == 0 ? latest : id(graph_end);
+          const uint32_t oldest_end = latest - (2880 - span);
+          if (end < oldest_end) end = oldest_end;
+          if (end > latest) end = latest;
+          if (id(graph_end) != 0) id(graph_end) = end;
+          const uint32_t start = end - span;
+          const int count = span + 1;
+          lv_chart_set_point_count(chart, count);
           lv_chart_series_t *series[] = {id(chart_hpout), id(chart_dhw), id(chart_tg)};
-          for (auto *s : series) {
-            int32_t *values = lv_chart_get_series_y_array(chart, s);
-            for (int i = 0; i < 121; i++) {
-              if (values[i] == LV_CHART_POINT_NONE) continue;
-              if (values[i] < minimum) minimum = values[i];
-              if (values[i] > maximum) maximum = values[i];
+          std::vector<int32_t> *hist[] = {&id(hist_nl), &id(hist_dhw), &id(hist_tg)};
+          int32_t lo = 100000, hi = -100000;
+          for (int k = 0; k < 3; k++) {
+            auto *values = lv_chart_get_series_y_array(chart, series[k]);
+            for (int j = 0; j < count; j++) {
+              const uint32_t slot = start + j;
+              const int idx = slot % 2881;
+              const int32_t v = id(hist_stamp)[idx] == slot ? (*hist[k])[idx] : -32768;
+              values[j] = v == -32768 ? LV_CHART_POINT_NONE : v;
+              if (v != -32768) { if (v < lo) lo = v; if (v > hi) hi = v; }
             }
           }
-          if (minimum <= maximum) {
-            int32_t lower = static_cast<int32_t>(floorf((minimum - 20) / 50.0f)) * 50;
-            int32_t upper = static_cast<int32_t>(ceilf((maximum + 20) / 50.0f)) * 50;
-            if (upper - lower < 100) { lower -= 50; upper += 50; }
-            lv_chart_set_axis_range(chart, LV_CHART_AXIS_PRIMARY_Y, lower, upper);
-            lv_label_set_text(id(graph_y_max), str_sprintf("%.0f", upper / 10.0f).c_str());
-            lv_label_set_text(id(graph_y_mid), str_sprintf("%.0f", (lower + upper) / 20.0f).c_str());
-            lv_label_set_text(id(graph_y_min), str_sprintf("%.0f", lower / 10.0f).c_str());
+          if (lo > hi) { lo = 0; hi = 500; }
+          lo = int32_t(floorf((lo - 20) / 50.0f)) * 50;
+          hi = int32_t(ceilf((hi + 20) / 50.0f)) * 50;
+          if (hi - lo < 100) hi = lo + 100;
+          lv_chart_set_axis_range(chart, LV_CHART_AXIS_PRIMARY_Y, lo, hi);
+          lv_label_set_text(id(graph_y_max), str_sprintf("%.0f", hi / 10.0f).c_str());
+          lv_label_set_text(id(graph_y_mid), str_sprintf("%.0f", (hi + lo) / 20.0f).c_str());
+          lv_label_set_text(id(graph_y_min), str_sprintf("%.0f", lo / 10.0f).c_str());
+          auto left = ESPTime::from_epoch_local(start * 30);
+          auto right = ESPTime::from_epoch_local(end * 30);
+          lv_label_set_text(id(graph_time_left), left.strftime("%d.%m %H:%M").c_str());
+          lv_label_set_text(id(graph_time_right), right.strftime("%d.%m %H:%M").c_str());
+          lv_label_set_text(id(graph_view), str_sprintf("%d h / %s", id(graph_hours), id(graph_end) == 0 ? "V ŽIVO" : "ZGODOVINA").c_str());
+          uint32_t selected = id(graph_selected) == 0 ? end : id(graph_selected);
+          if (selected < start || selected > end) selected = end;
+          const int idx = selected % 2881;
+          auto picked = ESPTime::from_epoch_local(selected * 30);
+          lv_label_set_text(id(graph_pick_time), picked.strftime("%H:%M:%S").c_str());
+          lv_obj_t *labels[] = {id(graph_pick_nl), id(graph_pick_dhw), id(graph_pick_tg)};
+          const char *names[] = {"NL", "DHW", "TG"};
+          for (int k = 0; k < 3; k++) {
+            const int32_t v = id(hist_stamp)[idx] == selected ? (*hist[k])[idx] : -32768;
+            lv_label_set_text(labels[k], (v == -32768 ? str_sprintf("%s --", names[k]) : str_sprintf("%s %.1f°C", names[k], v / 10.0f)).c_str());
           }
+          lv_obj_set_x(id(graph_cursor), int((selected - start) * 451 / span));
           lv_chart_refresh(chart);
 
   - id: refresh_ui
@@ -717,17 +797,17 @@ script:
           };
 
           auto now = id(panel_time).now();
-          // Zahtevan zapis mm:hh = minute:ure.
-          text(id(header_clock), now.is_valid() ? now.strftime("%M:%H") : std::string("--:--"));
+          // Ura hh:mm, datum dd.mm.yy.
+          text(id(header_clock), now.is_valid() ? now.strftime("%H:%M") : std::string("--:--"));
           text(id(header_date), now.is_valid() ? now.strftime("%d.%m.%y") : std::string("--.--.--"));
-          text(id(saver_clock), now.is_valid() ? now.strftime("%M:%H") : std::string("--:--"));
+          text(id(saver_clock), now.is_valid() ? now.strftime("%H:%M") : std::string("--:--"));
           text(id(saver_date), now.is_valid() ? now.strftime("%d.%m.%y") : std::string("--.--.--"));
           if (id(screensaver_active)) {
-            static int x = 240, y = 170, dx = 2, dy = 1;
+            static int x = 150, y = 200, dx = 2, dy = 1;
             x += dx;
             y += dy;
-            if (x >= 460 || x <= 20) dx = -dx;
-            if (y >= 310 || y <= 20) dy = -dy;
+            if (x >= 260 || x <= 20) dx = -dx;
+            if (y >= 370 || y <= 20) dy = -dy;
             lv_obj_set_pos(id(saver_group), x, y);
           }
 
@@ -1371,9 +1451,9 @@ interval:
 font:
   - file: "gfonts://Montserrat"
     id: saver_font
-    size: 64
+    size: 48
     bpp: 4
-    glyphs: "0123456789:-"
+    glyphs: "0123456789:.-"
   - file: "gfonts://Montserrat"
     id: ms_14
     size: 14
@@ -1474,8 +1554,8 @@ lvgl:
       scrollable: false
       widgets:
         - label: { text: NULITE, text_font: ms_28, x: 20, y: 6, gesture_bubble: true, scrollable: false }
-        - label: { id: header_clock, text: "--:--", text_font: ms_28, x: 300, y: 3, width: 156, text_align: CENTER, text_color: 0xEDF4FA, gesture_bubble: true, scrollable: false }
-        - label: { id: header_date, text: "--.--.--", text_font: ms_16, x: 300, y: 39, width: 156, text_align: CENTER, text_color: 0x8D9FB8, gesture_bubble: true, scrollable: false }
+        - label: { id: header_clock, text: "--:--", text_font: ms_22, x: 170, y: 12, width: 90, text_align: CENTER, text_color: 0xEDF4FA, gesture_bubble: true, scrollable: false }
+        - label: { id: header_date, text: "--.--.--", text_font: ms_22, x: 275, y: 12, width: 170, text_align: CENTER, text_color: 0xEDF4FA, gesture_bubble: true, scrollable: false }
         - label:
             id: connection_label
             text: Čakam Home Assistant
@@ -1581,22 +1661,128 @@ lvgl:
             y: 184
             width: 510
             height: 270
-            bg_color: 1318704
-            border_width: 1
-            border_color: 0x26364B
+            bg_color: 0x141F30
+            border_width: 0
             pad_all: 0
             radius: 18
-            scrollbar_mode: 'OFF'
             scrollable: false
+            gesture_bubble: false
             widgets:
-              - label: { text: "Temperaturni trend · 60 min", text_font: ms_18, x: 42, y: 9, gesture_bubble: true, scrollable: false }
-              - label: { text: "°C", text_font: ms_16, x: 6, y: 11, text_color: 9281464, gesture_bubble: true, scrollable: false }
-              - label: { id: graph_y_max, text: "100", text_font: ms_16, x: 3, y: 28, width: 34, gesture_bubble: true, scrollable: false }
-              - label: { id: graph_y_mid, text: "50",  text_font: ms_16, x: 3, y: 128, width: 34, gesture_bubble: true, scrollable: false }
-              - label: { id: graph_y_min, text: "0",   text_font: ms_16, x: 3, y: 227, width: 34, gesture_bubble: true, scrollable: false }
-              - label: { text: "-60 min", text_font: ms_16, x: 42, y: 246, text_color: 9281464, gesture_bubble: true, scrollable: false }
-              - label: { text: "-30 min", text_font: ms_16, x: 238, y: 246, text_color: 9281464, gesture_bubble: true, scrollable: false }
-              - label: { text: "zdaj",   text_font: ms_16, x: 457, y: 246, text_color: 9281464, gesture_bubble: true, scrollable: false }
+              - label: { id: graph_view, text: "1 h / V ŽIVO", x: 14, y: 13, text_font: ms_14, width: 174 }
+              - button:
+                  x: 200
+                  y: 4
+                  width: 68
+                  height: 36
+                  pad_all: 0
+                  gesture_bubble: false
+                  on_click:
+                    - lambda: |-
+                        id(graph_hours) = 1;
+                        id(graph_selected) = 0;
+                    - script.execute: render_history
+                  widgets:
+                    - label: { text: "1 h", align: CENTER, text_font: ms_14 }
+              - button:
+                  x: 274
+                  y: 4
+                  width: 68
+                  height: 36
+                  pad_all: 0
+                  gesture_bubble: false
+                  on_click:
+                    - lambda: |-
+                        id(graph_hours) = 6;
+                        id(graph_selected) = 0;
+                    - script.execute: render_history
+                  widgets:
+                    - label: { text: "6 h", align: CENTER, text_font: ms_14 }
+              - button:
+                  x: 348
+                  y: 4
+                  width: 68
+                  height: 36
+                  pad_all: 0
+                  gesture_bubble: false
+                  on_click:
+                    - lambda: |-
+                        id(graph_hours) = 24;
+                        id(graph_selected) = 0;
+                    - script.execute: render_history
+                  widgets:
+                    - label: { text: "24 h", align: CENTER, text_font: ms_14 }
+              - button:
+                  x: 422
+                  y: 4
+                  width: 68
+                  height: 36
+                  pad_all: 0
+                  gesture_bubble: false
+                  on_click:
+                    - lambda: |-
+                        id(graph_end) = 0;
+                        id(graph_selected) = 0;
+                    - script.execute: render_history
+                  widgets:
+                    - label: { text: "Zdaj", align: CENTER, text_font: ms_14 }
+              - label: { id: graph_y_max, text: "50", x: 3, y: 42, width: 36, text_font: ms_14 }
+              - label: { id: graph_y_mid, text: "25", x: 3, y: 110, width: 36, text_font: ms_14 }
+              - label: { id: graph_y_min, text: "0", x: 3, y: 178, width: 36, text_font: ms_14 }
+              - label: { id: graph_time_left, text: "--:--", x: 42, y: 199, width: 210, text_font: ms_14, text_color: 0x8D9FB8 }
+              - label: { id: graph_time_right, text: "--:--", x: 276, y: 199, width: 218, text_align: RIGHT, text_font: ms_14, text_color: 0x8D9FB8 }
+              - label: { id: graph_pick_time, text: "--:--:--", x: 10, y: 237, width: 85, text_font: ms_14 }
+              - label: { id: graph_pick_nl, text: "NL --", x: 102, y: 237, width: 128, text_font: ms_14, text_color: 0xFF7800 }
+              - label: { id: graph_pick_dhw, text: "DHW --", x: 237, y: 237, width: 135, text_font: ms_14, text_color: 0x00D5E8 }
+              - label: { id: graph_pick_tg, text: "TG --", x: 379, y: 237, width: 125, text_font: ms_14, text_color: 0xFF3030 }
+              - obj:
+                  id: graph_touch
+                  x: 42
+                  y: 44
+                  width: 452
+                  height: 150
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  radius: 0
+                  clickable: true
+                  scrollable: false
+                  gesture_bubble: false
+                  on_press:
+                    - lambda: |-
+                        id(graph_press_x) = point.x;
+                        auto now = id(panel_time).now();
+                        id(graph_drag_end) = id(graph_end) == 0 && now.is_valid() ? now.timestamp / 30 : id(graph_end);
+                        id(graph_dragged) = false;
+                  on_pressing:
+                    - lambda: |-
+                        auto now = id(panel_time).now();
+                        if (!now.is_valid()) return;
+                        const int dx = point.x - id(graph_press_x);
+                        if (abs(dx) < 8 && !id(graph_dragged)) return;
+                        id(graph_dragged) = true;
+                        int64_t end = int64_t(id(graph_drag_end)) - int64_t(dx) * id(graph_hours) * 120 / 452;
+                        const uint32_t latest = now.timestamp / 30;
+                        const uint32_t earliest = latest - (2880 - id(graph_hours) * 120);
+                        if (end < earliest) end = earliest;
+                        if (end > latest) end = latest;
+                        id(graph_end) = uint32_t(end);
+                        id(graph_selected) = 0;
+                    - script.execute: render_history
+                  on_release:
+                    - lambda: |-
+                        auto now = id(panel_time).now();
+                        if (!now.is_valid() || id(graph_dragged)) return;
+                        lv_area_t area;
+                        lv_obj_get_coords(id(graph_touch), &area);
+                        int x = point.x - area.x1;
+                        if (x < 0) x = 0;
+                        if (x > 451) x = 451;
+                        uint32_t end = id(graph_end) == 0 ? now.timestamp / 30 : id(graph_end);
+                        id(graph_end) = end;
+                        id(graph_selected) = end - id(graph_hours) * 120 + uint32_t(x * id(graph_hours) * 120 / 451);
+                    - script.execute: render_history
+                  widgets:
+                    - obj: { id: graph_cursor, x: 451, y: 0, width: 1, height: 150, bg_color: 0xC6D3E3, border_width: 0, pad_all: 0, clickable: false, scrollable: false }
 
         - button:
             id: settings_card
@@ -2335,15 +2521,15 @@ lvgl:
             widgets:
               - obj:
                   id: saver_group
-                  x: 240
-                  y: 170
-                  width: 320
-                  height: 150
+                  x: 150
+                  y: 200
+                  width: 520
+                  height: 90
                   bg_opa: TRANSP
                   border_width: 0
                   pad_all: 0
                   clickable: false
                   scrollable: false
                   widgets:
-                    - label: { id: saver_clock, text: "--:--", x: 0, y: 4, width: 320, text_align: CENTER, text_font: saver_font, text_color: 0x83C9C0, clickable: false, scrollable: false }
-                    - label: { id: saver_date, text: "--.--.--", x: 0, y: 88, width: 320, text_align: CENTER, text_font: ms_28, text_color: 0x8D9FB8, clickable: false, scrollable: false }
+                    - label: { id: saver_clock, text: "--:--", x: 0, y: 10, width: 175, text_align: CENTER, text_font: saver_font, text_color: 0x83C9C0, clickable: false, scrollable: false }
+                    - label: { id: saver_date, text: "--.--.--", x: 195, y: 10, width: 325, text_align: CENTER, text_font: saver_font, text_color: 0x83C9C0, clickable: false, scrollable: false }
