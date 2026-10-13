@@ -80,6 +80,8 @@ api:
     - lambda: !lambda |-
         id(forecast_ready) = false;
 
+  encryption:
+    key: !secret nl_zaslon__encryption_key
 ota:
   - platform: esphome
 
