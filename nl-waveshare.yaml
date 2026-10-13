@@ -5,7 +5,7 @@ packages:
 
 esphome:
   name: nl-waveshare
-  friendly_name: NL WaveShare
+  friendly_name: WaveShare
 
 esp32:
   board: esp32-s3-devkitc-1
@@ -13,8 +13,13 @@ esp32:
   framework:
     type: esp-idf
 
+# INFO omogoca namenski dnevnik rs485_change brez izpisa vsakega odcitka.
 logger:
-  level: WARN
+  level: INFO
+  logs:
+    modbus: WARN
+    modbus_controller: WARN
+    rs485_change: INFO
 
 api:
   encryption:
@@ -27,7 +32,7 @@ wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
   ap:
-    ssid: NL WaveShare Fallback Hotspot
+    ssid: WaveShare Fallback Hotspot
     password: "NOUEwhgpwR1N"
 
 captive_portal:
