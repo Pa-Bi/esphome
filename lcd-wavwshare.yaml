@@ -92,6 +92,11 @@ wifi:
 
 captive_portal:
 
+time:
+  - platform: homeassistant
+    id: panel_time
+    timezone: Europe/Ljubljana
+
 json:
 
 i2c:
@@ -349,6 +354,10 @@ binary_sensor:
 # Globali
 # ============================================================
 globals:
+  - id: screensaver_active
+    type: bool
+    restore_value: false
+    initial_value: 'false'
   - id: temperature_chart
     type: lv_obj_t*
     restore_value: false
@@ -707,6 +716,22 @@ script:
             return ha && std::isfinite(v) ? str_sprintf("%.1f °C", v) : std::string("-- °C");
           };
 
+          const auto now = id(panel_time).now();
+          // Zahtevan zapis mm:hh = minute:ure.
+          text(id(header_clock), now.is_valid() ? now.strftime("%M:%H") : std::string("--:--"));
+          text(id(header_date), now.is_valid() ? now.strftime("%d.%m.%y") : std::string("--.--.--"));
+          text(id(saver_clock), now.is_valid() ? now.strftime("%M:%H") : std::string("--:--"));
+          text(id(saver_date), now.is_valid() ? now.strftime("%d.%m.%y") : std::string("--.--.--"));
+          if (id(screensaver_active)) {
+            static int x = 240, y = 170, dx = 2, dy = 1;
+            x += dx;
+            y += dy;
+            if (x >= 460 || x <= 20) dx = -dx;
+            if (y >= 310 || y <= 20) dy = -dy;
+            lv_obj_set_pos(id(saver_group), x, y);
+          }
+
+
           text(id(connection_label), ha ? "HA povezan" : "BREZ POVEZAVE S HA");
           lv_obj_set_style_text_color(id(connection_label), lv_color_hex(ha ? 0x65D6A4 : 0xF08090), LV_PART_MAIN);
           text(id(hpout_label), temp(id(t_hpout).state));
@@ -725,6 +750,27 @@ script:
           else if (known(id(requested_mode).state)) mode_line = id(requested_mode).state;
           else mode_line = "Ni podatka";
           text(id(home_mode_unified), mode_line);
+
+          const bool fault_link = ha && id(bs_rs485).has_state() && id(bs_rs485).state;
+          const bool fault_known = fault_link && id(bs_err_active).has_state();
+          const bool fault_active = fault_known && id(bs_err_active).state;
+          const uint32_t fault_color = !fault_known ? 0xFBBF24 : fault_active ? 0xFF3030 : 0x65D6A4;
+          text(id(home_fault_title), !fault_known ? "NAPAKE: NI PODATKA" : fault_active ? "AKTIVNA NAPAKA" : "BREZ NAPAK");
+          std::string fault_detail;
+          if (!ha) fault_detail = "Ni povezave s HA";
+          else if (!fault_link) fault_detail = "Preveri RS485 povezavo";
+          else if (!fault_known) fault_detail = "Čakam stanje napak";
+          else if (fault_active) {
+            const auto &codes = id(ts_err_codes).state;
+            fault_detail = known(codes) && codes != "Brez" && codes != "Ni podatka"
+              ? codes : std::string("Podrobnosti: stran STANJE");
+          } else fault_detail = "Nulite brez prijavljenih napak";
+          text(id(home_fault_detail), fault_detail);
+          lv_obj_set_style_text_color(id(home_fault_title), lv_color_hex(fault_color), LV_PART_MAIN);
+          lv_obj_set_style_text_color(id(home_fault_detail), lv_color_hex(fault_active ? 0xFF9090 : 0x8D9FB8), LV_PART_MAIN);
+          lv_obj_set_style_border_width(id(settings_card), fault_active ? 2 : 0, LV_PART_MAIN);
+          lv_obj_set_style_border_color(id(settings_card), lv_color_hex(0xFF3030), LV_PART_MAIN);
+
 
           text(id(settings_mode_label), id(draft_mode).empty() ? std::string("Nastavljen način: ni podatka") : std::string("Nastavljen način: ") + id(draft_mode));
           text(id(settings_power_label), !id(draft_power_known) ? "NL: NI PODATKA" : id(draft_power) ? "NL: VKLOP" : "NL: IZKLOP");
@@ -1324,6 +1370,11 @@ interval:
 # ============================================================
 font:
   - file: "gfonts://Montserrat"
+    id: saver_font
+    size: 64
+    bpp: 4
+    glyphs: "0123456789:-"
+  - file: "gfonts://Montserrat"
     id: ms_14
     size: 14
     bpp: 4
@@ -1398,6 +1449,18 @@ lvgl:
       bg_color: 2240841
       text_color: 16777215
 
+  on_idle:
+    - timeout: 60s
+      then:
+        - if:
+            condition:
+              lambda: return !id(screensaver_active) && !id(settings_active) && !id(save_busy);
+            then:
+              - lambda: |-
+                  id(screensaver_active) = true;
+                  id(auto_return_ms) = 0;
+              - lvgl.page.show: screensaver_page
+
   on_boot:
     - script.execute: init_temperature_chart
 
@@ -1411,13 +1474,15 @@ lvgl:
       scrollable: false
       widgets:
         - label: { text: NULITE, text_font: ms_28, x: 20, y: 6, gesture_bubble: true, scrollable: false }
+        - label: { id: header_clock, text: "--:--", text_font: ms_28, x: 300, y: 3, width: 156, text_align: CENTER, text_color: 0xEDF4FA, gesture_bubble: true, scrollable: false }
+        - label: { id: header_date, text: "--.--.--", text_font: ms_16, x: 300, y: 39, width: 156, text_align: CENTER, text_color: 0x8D9FB8, gesture_bubble: true, scrollable: false }
         - label:
             id: connection_label
             text: Čakam Home Assistant
             text_font: ms_18
             x: 22
             y: 40
-            width: 410
+            width: 268
             gesture_bubble: true
             scrollable: false
         - button:
@@ -1563,8 +1628,10 @@ lvgl:
                   widgets:
                     - label: { id: home_power_icon, text: "󰐥", x: 8, y: 6, text_font: mdi_48, width: 52, height: 54, text_color: 13030371, gesture_bubble: true, scrollable: false }
                     - label: { id: home_nl_power, text: NI PODATKA, x: 64, y: 23, text_font: ms_18, width: 132, gesture_bubble: true, scrollable: false }
-              - label: { text: "NAČIN DELOVANJA", x: 14, y: 128, text_font: ms_14, text_color: 9281464, gesture_bubble: true, scrollable: false }
-              - label: { id: home_mode_unified, text: --, x: 14, y: 155, text_font: ms_20, width: 204, height: 90, gesture_bubble: true, scrollable: false }
+              - label: { text: "NAČIN DELOVANJA", x: 14, y: 118, text_font: ms_14, text_color: 9281464, gesture_bubble: true, scrollable: false }
+              - label: { id: home_mode_unified, text: --, x: 14, y: 140, text_font: ms_18, width: 204, height: 46, gesture_bubble: true, scrollable: false }
+              - label: { id: home_fault_title, text: "NAPAKE: NI PODATKA", x: 14, y: 191, text_font: ms_16, width: 204, text_color: 0xFBBF24, gesture_bubble: true, scrollable: false }
+              - label: { id: home_fault_detail, text: "Čakam podatke", x: 14, y: 216, text_font: ms_14, width: 204, height: 22, long_mode: SCROLL_CIRCULAR, text_color: 0x8D9FB8, gesture_bubble: true, scrollable: false }
 
       on_swipe_left:
         - lambda: !lambda 'lv_indev_wait_release(lv_indev_active());'
@@ -2242,3 +2309,41 @@ lvgl:
         - script.execute: arm_return
         - lvgl.page.show: { id: status_page, animation: MOVE_RIGHT, time: 200ms }
       gesture_bubble: false
+
+    # Ohranjevalnik: prvi dotik samo vrne osnovno stran.
+    - id: screensaver_page
+      bg_color: 0x050A12
+      pad_all: 0
+      scrollable: false
+      widgets:
+        - button:
+            id: saver_wake_surface
+            x: 0
+            y: 0
+            width: 800
+            height: 480
+            bg_color: 0x050A12
+            border_width: 0
+            radius: 0
+            pad_all: 0
+            shadow_width: 0
+            on_release:
+              - lambda: |-
+                  id(screensaver_active) = false;
+                  lv_indev_wait_release(lv_indev_active());
+              - script.execute: return_home
+            widgets:
+              - obj:
+                  id: saver_group
+                  x: 240
+                  y: 170
+                  width: 320
+                  height: 150
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  clickable: false
+                  scrollable: false
+                  widgets:
+                    - label: { id: saver_clock, text: "--:--", x: 0, y: 4, width: 320, text_align: CENTER, text_font: saver_font, text_color: 0x83C9C0, clickable: false, scrollable: false }
+                    - label: { id: saver_date, text: "--.--.--", x: 0, y: 88, width: 320, text_align: CENTER, text_font: ms_28, text_color: 0x8D9FB8, clickable: false, scrollable: false }
