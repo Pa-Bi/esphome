@@ -716,7 +716,7 @@ script:
             return ha && std::isfinite(v) ? str_sprintf("%.1f °C", v) : std::string("-- °C");
           };
 
-          const auto now = id(panel_time).now();
+          auto now = id(panel_time).now();
           // Zahtevan zapis mm:hh = minute:ure.
           text(id(header_clock), now.is_valid() ? now.strftime("%M:%H") : std::string("--:--"));
           text(id(header_date), now.is_valid() ? now.strftime("%d.%m.%y") : std::string("--.--.--"));
