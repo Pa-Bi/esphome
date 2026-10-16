@@ -64,11 +64,18 @@ pca9554:
 # KRMILNA LOGIKA
 # ============================================================
 script:
-  # DHW: odprt, ko je izhodna voda toplejsa od DHW.
+  # DHW: vedno odprt med pripravo sanitarne vode.
+  # V drugih nacinih odprt, ko je izhodna voda toplejsa od DHW.
   - id: control_domestic_hot_water_valve
     mode: restart
     then:
       - lambda: |-
+          if (id(nulite_current_working_mode).has_state() &&
+              id(nulite_current_working_mode).state == "Sanitarna voda") {
+            id(domestic_hot_water_valve).turn_on();
+            return;
+          }
+
           if (!id(nulite_water_temperature).has_state() ||
               !id(nulite_domestic_hot_water_temperature).has_state()) {
             return;
@@ -84,7 +91,7 @@ script:
           } else {
             id(domestic_hot_water_valve).turn_off();
           }
-
+          
   # HP/TG: uporablja Nulite temperaturo solar.
   # Nad mejo preklopi na TG.
   # Pod mejo minus histereza preklopi nazaj na HP.
