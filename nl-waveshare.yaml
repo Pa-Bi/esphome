@@ -2,6 +2,7 @@
 # RS485 paket vsebuje komunikacijo ter entitete za branje/pisanje.
 packages:
   nl_rs485: !include nl-waveshare/rs485.yaml
+  nl_turbo: !include nl-waveshare/turbo.yaml
 
 esphome:
   name: nl-waveshare
