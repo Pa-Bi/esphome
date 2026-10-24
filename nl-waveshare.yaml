@@ -158,8 +158,7 @@ script:
 number:
   - platform: template
     id: dhw_heating_hysteresis
-    name: "DHW histereza pri ogrevanju"
-    entity_category: config
+    name: "W-DHW-Histereza"
     min_value: 1
     max_value: 10
     step: 0.5
@@ -173,7 +172,7 @@ number:
 
   - platform: template
     id: solid_fuel_switch_temperature
-    name: "TG preklop t"
+    name: "W-TG-Temperatura preklopa"
     entity_category: config
     min_value: 20.0
     max_value: 90.0
@@ -190,7 +189,7 @@ number:
 
   - platform: template
     id: solid_fuel_switch_hysteresis
-    name: "TG preklop histereza"
+    name: "W-TG-Histereza preklopa"
     entity_category: config
     min_value: 0.1
     max_value: 10.0
@@ -232,8 +231,7 @@ sensor:
 select:
   - platform: template
     id: dhw_heating_policy
-    name: "DHW ventil pri ogrevanju"
-    entity_category: config
+    name: "W-DHW-Način"
     optimistic: true
     restore_value: true
     initial_option: "Po temperaturi"
@@ -298,7 +296,7 @@ switch:
 
   - platform: gpio
     id: ground_loop_pump
-    name: "crpalka GEO"
+    name: "W-Črpalka-GEO"
     pin:
       <<: *waveshare_relay_pin
       number: 0
@@ -306,7 +304,7 @@ switch:
 
   - platform: gpio
     id: air_conditioning_pump
-    name: "crpalka AC"
+    name: "W-Črpalka-AC"
     pin:
       <<: *waveshare_relay_pin
       number: 1
@@ -314,7 +312,7 @@ switch:
 
   - platform: gpio
     id: relay_3_reserve
-    name: "rele 3 rezerva"
+    name: "W-Rele-3 rezerva"
     pin:
       <<: *waveshare_relay_pin
       number: 2
@@ -323,7 +321,7 @@ switch:
 
   - platform: gpio
     id: relay_4_reserve
-    name: "rele 4 rezerva"
+    name: "W-Rele-4 rezerva"
     pin:
       <<: *waveshare_relay_pin
       number: 3
@@ -333,7 +331,7 @@ switch:
   # ON pomeni odprt DHW, skladno z dosedanjo kodo/vezavo.
   - platform: gpio
     id: domestic_hot_water_valve
-    name: "ventil DHW"
+    name: "W-DHW-Ventil"
     pin:
       <<: *waveshare_relay_pin
       number: 4
@@ -342,7 +340,7 @@ switch:
   # Konvektorje upravlja HA.
   - platform: gpio
     id: convector_mixing_valve
-    name: "ventil konvektorji"
+    name: "W-Ventil-Konvektorji"
     pin:
       <<: *waveshare_relay_pin
       number: 6
@@ -350,7 +348,7 @@ switch:
 
   - platform: gpio
     id: radiator_mixing_valve
-    name: "ventil radiatorji"
+    name: "W-Ventil-Radiatorji"
     pin:
       <<: *waveshare_relay_pin
       number: 5
@@ -358,7 +356,7 @@ switch:
 
   - platform: gpio
     id: heat_pump_solid_fuel_valve
-    name: "ventil HP-TG"
+    name: "W-Ventil-HP-TG"
     pin:
       <<: *waveshare_relay_pin
       number: 7
