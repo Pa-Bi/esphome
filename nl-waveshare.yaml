@@ -65,34 +65,52 @@ pca9554:
 # KRMILNA LOGIKA
 # ============================================================
 script:
-  # DHW: vedno odprt med pripravo sanitarne vode.
-  # V drugih nacinih odprt, ko je izhodna voda toplejsa od DHW.
+  # Vklopljen izbrani DHW rezim ima prednost, tudi kombinirani in Turbo.
+  # Pri ogrevanju velja izbrana politika. ON = odprt ventil.
   - id: control_domestic_hot_water_valve
     mode: restart
     then:
       - lambda: |-
-          if (id(nulite_current_working_mode).has_state() &&
-              id(nulite_current_working_mode).state == "Sanitarna voda") {
+          if (!id(nulite_mode).has_state() || !id(nulite_on_off).has_state()) return;
+          const auto selected = id(nulite_mode).current_option();
+          const bool combined = selected == "Ogrevanje + sanitarna voda" ||
+                                selected == "Hlajenje + sanitarna voda";
+          const bool dhw_active = id(nulite_on_off).state &&
+              (selected == "Sanitarna voda" || combined);
+          if (dhw_active) {
             id(domestic_hot_water_valve).turn_on();
             return;
           }
-
-          if (!id(nulite_water_temperature).has_state() ||
-              !id(nulite_domestic_hot_water_temperature).has_state()) {
-            return;
+          const bool heating = id(nulite_on_off).state &&
+              (selected == "Ogrevanje" || selected == "Ogrevanje + sanitarna voda");
+          if (heating) {
+            const auto policy = id(dhw_heating_policy).current_option();
+            if (policy == "Stalno odprt") {
+              id(domestic_hot_water_valve).turn_on();
+              return;
+            }
+            if (policy == "Stalno zaprt") {
+              id(domestic_hot_water_valve).turn_off();
+              return;
+            }
           }
-
+          if (!id(nulite_water_temperature).has_state() ||
+              !id(nulite_domestic_hot_water_temperature).has_state()) return;
           const float outlet = id(nulite_water_temperature).state;
           const float dhw = id(nulite_domestic_hot_water_temperature).state;
-
-          if (isnan(outlet) || isnan(dhw)) return;
-
-          if (outlet > dhw) {
-            id(domestic_hot_water_valve).turn_on();
+          if (!std::isfinite(outlet) || !std::isfinite(dhw)) return;
+          if (heating) {
+            const float hysteresis = id(dhw_heating_hysteresis).state;
+            if (!std::isfinite(hysteresis)) return;
+            // Na obeh mejah in vmes ohrani stanje.
+            if (outlet > dhw) id(domestic_hot_water_valve).turn_on();
+            else if (outlet < dhw - hysteresis) id(domestic_hot_water_valve).turn_off();
           } else {
-            id(domestic_hot_water_valve).turn_off();
+            // Izven ogrevanja in aktivnega DHW ohrani dosedanjo temperaturno logiko.
+            if (outlet > dhw) id(domestic_hot_water_valve).turn_on();
+            else id(domestic_hot_water_valve).turn_off();
           }
-          
+
   # HP/TG: uporablja Nulite temperaturo solar.
   # Nad mejo preklopi na TG.
   # Pod mejo minus histereza preklopi nazaj na HP.
@@ -138,6 +156,21 @@ script:
 # LOKALNE NASTAVITVE PREKLOPA HP/TG
 # ============================================================
 number:
+  - platform: template
+    id: dhw_heating_hysteresis
+    name: "DHW histereza pri ogrevanju"
+    entity_category: config
+    min_value: 1
+    max_value: 10
+    step: 0.5
+    initial_value: 3
+    restore_value: true
+    optimistic: true
+    unit_of_measurement: "°C"
+    mode: box
+    on_value:
+      - script.execute: control_domestic_hot_water_valve
+
   - platform: template
     id: solid_fuel_switch_temperature
     name: "TG preklop t"
@@ -197,10 +230,25 @@ sensor:
 # SPROZILEC OB SPREMEMBI NASTAVLJENEGA REZIMA
 # ============================================================
 select:
+  - platform: template
+    id: dhw_heating_policy
+    name: "DHW ventil pri ogrevanju"
+    entity_category: config
+    optimistic: true
+    restore_value: true
+    initial_option: "Po temperaturi"
+    options:
+      - "Stalno odprt"
+      - "Stalno zaprt"
+      - "Po temperaturi"
+    on_value:
+      - script.execute: control_domestic_hot_water_valve
+
   - id: !extend nulite_mode
     on_value:
       then:
         - script.execute: control_radiator_valve
+        - script.execute: control_domestic_hot_water_valve
 
 # ============================================================
 # CRPALKI SLEDITA NULITE RS485 IZHODOMA
@@ -235,8 +283,8 @@ binary_sensor:
 # R3: rezerva
 # R4: rezerva
 # R5: DHW
-# R6: konvektorji
-# R7: radiatorji
+# R6: radiatorji
+# R7: konvektorji
 # R8: HP/TG
 # ============================================================
 .waveshare_relay_pin: &waveshare_relay_pin
@@ -244,6 +292,10 @@ binary_sensor:
   mode: OUTPUT
 
 switch:
+  - id: !extend nulite_on_off
+    on_state:
+      - script.execute: control_domestic_hot_water_valve
+
   - platform: gpio
     id: ground_loop_pump
     name: "crpalka GEO"
