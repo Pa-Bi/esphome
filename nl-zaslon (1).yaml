@@ -1,0 +1,3863 @@
+# Nulite HMI - Waveshare ESP32-S3-Touch-LCD-4.3B-BOX.
+# Povezava: zaslon <-> Home Assistant <-> nl-waveshare <-> Nulite.
+# Imena komponent in R6/R7: prilozena diagnostika NL WaveShare, 24.10.2026.
+# HA entity_id: preverjeni po dejanskem seznamu uporabnika, predpona nlw_.
+# Osnovnih 29 povezav je preverjenih po seznamu HA entitet.
+# TURBO in 4 rezimska stikala: tocni entity_id po navodilu uporabnika.
+# Rezimov ne zapisujemo vec v select: gumbi krmilijo W-Rez stikala ob SAVE.
+# Gretje/hlajenje se izkljucujeta; SAVE najprej poslje izklope, nato vklope.
+# TURBO zahteva POTRDI/OPUSTI; barva vedno sledi dejanskemu stanju HA.
+# HP OUT = N-T-AC-Izh; TG = N-T-Solar. R6 = radiatorji; R7 = konvektorji.
+# GEO FS = zunanje stikalo, AC FS = notranje stikalo; prikaz surovega ON/OFF.
+# Temperature/meje in nacini so preverjeni glede na prilozeno diagnostiko.
+# Pretoki N-Q so podatki Nulite, ne dodatni zunanji merilniki pretoka.
+# Osnovno <-> releji <-> diagnostika <-> vreme s podrsanjem.
+# Nastavitve samo s klikom na polje NULITE; SAVE poslje spremembe, EXIT jih zavrze.
+# Po 30 s brez dotika vrnitev domov in zavrzenje neshranjenih sprememb.
+# Med SAVE se vrnitev odlozi do konca zapisovanja; delnega zapisa HA ni mogoce razveljaviti.
+# Graf 60 min: 121 vzorcev / 30 s v RAM, po ponovnem zagonu se polni na novo.
+# Stanja relejev so ukazi, ne potrjeni polozaji ventilov.
+# V HA pri zaslonu omogoci Allow the device to perform Home Assistant actions.
+# VREME: vremenske entitete v prilogi ni. weather.forecast_home je PRIMER!
+# Nastavi weather_entity na obstojeco HA weather entiteto z dnevno napovedjo.
+# Vreme potrebuje internet na HA; zaslon dobi napoved prek lokalne povezave HA.
+# Zahtevan ESPHome 2026.9.1 ali novejsi. LCD reset EXIO3, osvetlitev EXIO2, dotik EXIO1.
+
+substitutions:
+  hpout_entity: sensor.nlw_n_t_ac_izh
+  dhw_entity: sensor.nlw_n_t_dhw
+  tg_entity: sensor.nlw_n_t_solar
+  power_entity: switch.nlw_n_vkl
+  heating_target_entity: number.nlw_n_ct_ogr
+  mode_entity: sensor.nlw_n_rez_dej
+  requested_mode_entity: select.nlw_n_rez_nast
+  relay1_entity: switch.nlw_w_r_1_geo
+  relay2_entity: switch.nlw_w_r_2_ac
+  relay3_entity: switch.nlw_w_r_3
+  relay4_entity: switch.nlw_w_r_4
+  relay5_entity: switch.nlw_w_r_5_dhw
+  relay6_entity: switch.nlw_w_r_6_rad
+  relay7_entity: switch.nlw_w_r_7_konv
+  relay8_entity: switch.nlw_w_r_8_hp_tg
+  dhw_target_entity: number.nlw_n_ct_dhw
+  cooling_target_entity: number.nlw_n_ct_hl
+  error_entity: sensor.nlw_n_nap_opis
+  error_code_entity: sensor.nlw_n_nap_st
+  error_active_entity: binary_sensor.nlw_n_nap_aktivna
+  geo_flow_switch_entity: binary_sensor.nlw_n_di_fs_zun
+  ac_flow_switch_entity: binary_sensor.nlw_n_di_fs_not
+  compressor_frequency_entity: sensor.nlw_n_f_komp_dej
+  geo_temperature_entity: sensor.nlw_n_t_geo_vho
+  ac_inlet_entity: sensor.nlw_n_t_ac_vho
+  pump_mode_entity: select.nlw_n_p24_vp_rez
+  rs485_connection_entity: binary_sensor.nlw_w_rs485_pov
+  geo_flow_entity: sensor.nlw_n_q_voda_zun
+  ac_flow_entity: sensor.nlw_n_q_voda_not
+  weather_entity: weather.forecast_home
+  turbo_entity: switch.nlw_w_turbo_vkl
+  dhw_mode_entity: switch.nlw_w_rez_dhw
+  gretje_entity: switch.nlw_w_rez_gretje
+  hlajenje_entity: switch.nlw_w_rez_hlajenje
+  nocno_entity: switch.nlw_w_rez_nocno
+esphome:
+  name: nl-zaslon
+  friendly_name: NL Zaslon
+  min_version: 2026.9.1
+  build_flags:
+  - -DLV_USE_CHART=1
+  on_boot:
+  - priority: -100
+    then:
+    - wait_until:
+        condition:
+          api.connected:
+            state_subscription_only: true
+        timeout: 90s
+    - delay: 5s
+    - script.execute: fetch_weather
+esp32:
+  board: esp32-s3-devkitc-1
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+psram:
+  mode: octal
+  speed: 80MHz
+  ignore_not_found: false
+logger:
+  level: DEBUG
+  baud_rate: 0
+api:
+  id: panel_api
+  reboot_timeout: 0s
+ota:
+- platform: esphome
+wifi:
+  ssid: !secret 'wifi_ssid'
+  password: !secret 'wifi_password'
+  ap:
+    ssid: LCD waveshare Fallback Hotspot
+    password: iusuxWJmS3Be
+captive_portal: null
+i2c:
+  id: lcd_i2c
+  sda: GPIO8
+  scl: GPIO9
+  scan: true
+  frequency: 100kHz
+ch422g:
+- id: io_expander
+  i2c_id: lcd_i2c
+switch:
+- platform: gpio
+  id: lcd_backlight
+  name: Osvetlitev zaslona
+  restore_mode: ALWAYS_ON
+  pin:
+    ch422g: io_expander
+    number: 2
+    mode: OUTPUT
+display:
+- platform: mipi_rgb
+  model: RPI
+  id: lcd
+  reset_pin:
+    ch422g: io_expander
+    number: 3
+    mode: OUTPUT
+  dimensions:
+    width: 800
+    height: 480
+  color_order: RGB
+  pclk_frequency: 16MHz
+  pclk_inverted: true
+  de_pin: GPIO5
+  hsync_pin:
+    number: GPIO46
+    ignore_strapping_warning: true
+  vsync_pin:
+    number: GPIO3
+    ignore_strapping_warning: true
+  pclk_pin: GPIO7
+  hsync_back_porch: 30
+  hsync_front_porch: 210
+  hsync_pulse_width: 30
+  vsync_back_porch: 4
+  vsync_front_porch: 4
+  vsync_pulse_width: 4
+  data_pins:
+    red:
+    - GPIO1
+    - GPIO2
+    - GPIO42
+    - GPIO41
+    - GPIO40
+    green:
+    - GPIO39
+    - number: GPIO0
+      ignore_strapping_warning: true
+    - number: GPIO45
+      ignore_strapping_warning: true
+    - GPIO48
+    - GPIO47
+    - GPIO21
+    blue:
+    - GPIO14
+    - GPIO38
+    - GPIO18
+    - GPIO17
+    - GPIO10
+  update_interval: never
+  auto_clear_enabled: false
+touchscreen:
+- platform: gt911
+  id: touch
+  display: lcd
+  i2c_id: lcd_i2c
+  interrupt_pin: GPIO4
+  reset_pin:
+    ch422g: io_expander
+    number: 1
+    mode: OUTPUT
+sensor:
+- platform: homeassistant
+  id: t_hpout
+  entity_id: ${hpout_entity}
+  internal: true
+- platform: homeassistant
+  id: t_dhw
+  entity_id: ${dhw_entity}
+  internal: true
+- platform: homeassistant
+  id: t_tg
+  entity_id: ${tg_entity}
+  internal: true
+- platform: homeassistant
+  id: heating_target
+  entity_id: ${heating_target_entity}
+  internal: true
+- platform: homeassistant
+  id: dhw_target
+  entity_id: ${dhw_target_entity}
+  internal: true
+- platform: homeassistant
+  id: cooling_target
+  entity_id: ${cooling_target_entity}
+  internal: true
+- platform: homeassistant
+  id: diag_frequency
+  entity_id: ${compressor_frequency_entity}
+  internal: true
+- platform: homeassistant
+  id: diag_geo_temp
+  entity_id: ${geo_temperature_entity}
+  internal: true
+- platform: homeassistant
+  id: diag_ac_inlet
+  entity_id: ${ac_inlet_entity}
+  internal: true
+- platform: homeassistant
+  id: diag_geo_flow
+  entity_id: ${geo_flow_entity}
+  internal: true
+- platform: homeassistant
+  id: diag_ac_flow
+  entity_id: ${ac_flow_entity}
+  internal: true
+- platform: homeassistant
+  id: weather_temperature
+  entity_id: ${weather_entity}
+  attribute: temperature
+  internal: true
+- platform: homeassistant
+  id: weather_humidity
+  entity_id: ${weather_entity}
+  attribute: humidity
+  internal: true
+text_sensor:
+- platform: homeassistant
+  id: hp_power_state
+  entity_id: ${power_entity}
+  internal: true
+- platform: homeassistant
+  id: current_mode
+  entity_id: ${mode_entity}
+  internal: true
+- platform: homeassistant
+  id: requested_mode
+  entity_id: ${requested_mode_entity}
+  internal: true
+- platform: homeassistant
+  id: relay1_state
+  entity_id: ${relay1_entity}
+  internal: true
+- platform: homeassistant
+  id: relay2_state
+  entity_id: ${relay2_entity}
+  internal: true
+- platform: homeassistant
+  id: relay3_state
+  entity_id: ${relay3_entity}
+  internal: true
+- platform: homeassistant
+  id: relay4_state
+  entity_id: ${relay4_entity}
+  internal: true
+- platform: homeassistant
+  id: relay5_state
+  entity_id: ${relay5_entity}
+  internal: true
+- platform: homeassistant
+  id: relay6_state
+  entity_id: ${relay6_entity}
+  internal: true
+- platform: homeassistant
+  id: relay7_state
+  entity_id: ${relay7_entity}
+  internal: true
+- platform: homeassistant
+  id: relay8_state
+  entity_id: ${relay8_entity}
+  internal: true
+- platform: homeassistant
+  id: diag_error
+  entity_id: ${error_entity}
+  internal: true
+- platform: homeassistant
+  id: diag_error_code
+  entity_id: ${error_code_entity}
+  internal: true
+- platform: homeassistant
+  id: diag_error_active
+  entity_id: ${error_active_entity}
+  internal: true
+- platform: homeassistant
+  id: diag_geo_fs
+  entity_id: ${geo_flow_switch_entity}
+  internal: true
+- platform: homeassistant
+  id: diag_ac_fs
+  entity_id: ${ac_flow_switch_entity}
+  internal: true
+- platform: homeassistant
+  id: diag_pump_mode
+  entity_id: ${pump_mode_entity}
+  internal: true
+- platform: homeassistant
+  id: diag_rs485
+  entity_id: ${rs485_connection_entity}
+  internal: true
+- platform: homeassistant
+  id: weather_condition
+  entity_id: ${weather_entity}
+  internal: true
+- platform: homeassistant
+  id: weather_temperature_unit
+  entity_id: ${weather_entity}
+  attribute: temperature_unit
+  internal: true
+- platform: homeassistant
+  id: turbo_state
+  entity_id: ${turbo_entity}
+  internal: true
+- platform: homeassistant
+  id: dhw_mode_state
+  entity_id: ${dhw_mode_entity}
+  internal: true
+- platform: homeassistant
+  id: gretje_state
+  entity_id: ${gretje_entity}
+  internal: true
+- platform: homeassistant
+  id: hlajenje_state
+  entity_id: ${hlajenje_entity}
+  internal: true
+- platform: homeassistant
+  id: nocno_state
+  entity_id: ${nocno_entity}
+  internal: true
+globals:
+- id: temperature_chart
+  type: lv_obj_t*
+  restore_value: false
+  initial_value: nullptr
+- id: chart_hpout
+  type: lv_chart_series_t*
+  restore_value: false
+  initial_value: nullptr
+- id: chart_dhw
+  type: lv_chart_series_t*
+  restore_value: false
+  initial_value: nullptr
+- id: chart_tg
+  type: lv_chart_series_t*
+  restore_value: false
+  initial_value: nullptr
+- id: chart_samples
+  type: uint16_t
+  restore_value: false
+  initial_value: '0'
+- id: settings_active
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: save_busy
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: save_failed
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: save_confirmed
+  type: uint8_t
+  initial_value: '0'
+  restore_value: false
+- id: settings_status
+  type: std::string
+  initial_value: '""'
+  restore_value: false
+- id: draft_power
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: base_power
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: draft_power_known
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: dirty_power
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: write_token
+  type: uint32_t
+  initial_value: '0'
+  restore_value: false
+- id: write_finished
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: write_ok
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: draft_heating
+  type: float
+  initial_value: NAN
+  restore_value: false
+- id: base_heating
+  type: float
+  initial_value: NAN
+  restore_value: false
+- id: dirty_heating
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: draft_dhw
+  type: float
+  initial_value: NAN
+  restore_value: false
+- id: base_dhw
+  type: float
+  initial_value: NAN
+  restore_value: false
+- id: dirty_dhw
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: draft_cooling
+  type: float
+  initial_value: NAN
+  restore_value: false
+- id: base_cooling
+  type: float
+  initial_value: NAN
+  restore_value: false
+- id: dirty_cooling
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: weather_last_try
+  type: uint32_t
+  initial_value: '0'
+  restore_value: false
+- id: weather_last_success
+  type: uint32_t
+  initial_value: '0'
+  restore_value: false
+- id: weather_status
+  type: std::string
+  initial_value: '"Nastavi weather_entity na vrhu kode."'
+  restore_value: false
+- id: weather_forecast
+  type: std::array<std::string, 3>
+  initial_value: '{{"--", "--", "--"}}'
+  restore_value: false
+- id: draft_dhw_mode
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: base_dhw_mode
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: dirty_dhw_mode
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: known_dhw_mode
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: draft_gretje
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: base_gretje
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: dirty_gretje
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: known_gretje
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: draft_hlajenje
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: base_hlajenje
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: dirty_hlajenje
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: known_hlajenje
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: draft_nocno
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: base_nocno
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: dirty_nocno
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: known_nocno
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: turbo_busy
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: turbo_target
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+script:
+- id: init_temperature_chart
+  mode: single
+  then:
+  - lambda: !lambda |-
+      if (id(temperature_chart) != nullptr) return;
+      auto *chart = lv_chart_create(id(graph_host));
+      id(temperature_chart) = chart;
+      lv_obj_set_pos(chart, 42, 36);
+      lv_obj_set_size(chart, 452, 204);
+      lv_obj_remove_flag(chart, LV_OBJ_FLAG_CLICKABLE);
+      lv_obj_remove_flag(chart, LV_OBJ_FLAG_SCROLLABLE);
+      lv_obj_add_flag(chart, LV_OBJ_FLAG_GESTURE_BUBBLE);
+      lv_obj_set_style_bg_opa(chart, LV_OPA_TRANSP, LV_PART_MAIN);
+      lv_obj_set_style_border_width(chart, 0, LV_PART_MAIN);
+      lv_obj_set_style_pad_all(chart, 0, LV_PART_MAIN);
+      lv_obj_set_style_line_color(chart, lv_color_hex(0x475569), LV_PART_MAIN);
+      lv_obj_set_style_line_width(chart, 1, LV_PART_MAIN);
+      lv_obj_set_style_line_width(chart, 2, LV_PART_ITEMS);
+      lv_obj_set_style_size(chart, 3, 3, LV_PART_INDICATOR);
+      lv_chart_set_type(chart, LV_CHART_TYPE_LINE);
+      lv_chart_set_point_count(chart, 121);
+      lv_chart_set_update_mode(chart, LV_CHART_UPDATE_MODE_SHIFT);
+      lv_chart_set_div_line_count(chart, 3, 5);
+      lv_chart_set_axis_range(chart, LV_CHART_AXIS_PRIMARY_Y, 0, 1000);
+      id(chart_hpout) = lv_chart_add_series(chart, lv_color_hex(0x38BDF8), LV_CHART_AXIS_PRIMARY_Y);
+      id(chart_dhw) = lv_chart_add_series(chart, lv_color_hex(0xFB923C), LV_CHART_AXIS_PRIMARY_Y);
+      id(chart_tg) = lv_chart_add_series(chart, lv_color_hex(0xF87171), LV_CHART_AXIS_PRIMARY_Y);
+      lv_chart_refresh(chart);
+- id: sample_temperature_chart
+  mode: single
+  then:
+  - lambda: !lambda |-
+      auto *chart = id(temperature_chart);
+      if (chart == nullptr) return;
+      const bool ha = id(panel_api).is_connected_with_state_subscription();
+      auto value = [ha](float temperature) -> int32_t {
+        if (!ha || !std::isfinite(temperature) || temperature < -100 || temperature > 200)
+          return LV_CHART_POINT_NONE;
+        return static_cast<int32_t>(lroundf(temperature * 10.0f));
+      };
+      lv_chart_set_next_value(chart, id(chart_hpout), value(id(t_hpout).state));
+      lv_chart_set_next_value(chart, id(chart_dhw), value(id(t_dhw).state));
+      lv_chart_set_next_value(chart, id(chart_tg), value(id(t_tg).state));
+      if (id(chart_samples) < 121) id(chart_samples)++;
+      int32_t minimum = 100000, maximum = -100000;
+      lv_chart_series_t *series[] = {id(chart_hpout), id(chart_dhw), id(chart_tg)};
+      for (auto *s : series) {
+        int32_t *values = lv_chart_get_series_y_array(chart, s);
+        for (int i = 0; i < 121; i++) {
+          if (values[i] == LV_CHART_POINT_NONE) continue;
+          if (values[i] < minimum) minimum = values[i];
+          if (values[i] > maximum) maximum = values[i];
+        }
+      }
+      if (minimum <= maximum) {
+        int32_t lower = static_cast<int32_t>(floorf((minimum - 20) / 50.0f)) * 50;
+        int32_t upper = static_cast<int32_t>(ceilf((maximum + 20) / 50.0f)) * 50;
+        if (upper - lower < 100) { lower -= 50; upper += 50; }
+        lv_chart_set_axis_range(chart, LV_CHART_AXIS_PRIMARY_Y, lower, upper);
+        lv_label_set_text(id(graph_y_max), str_sprintf("%.0f", upper / 10.0f).c_str());
+        lv_label_set_text(id(graph_y_mid), str_sprintf("%.0f", (lower + upper) / 20.0f).c_str());
+        lv_label_set_text(id(graph_y_min), str_sprintf("%.0f", lower / 10.0f).c_str());
+      }
+
+      lv_chart_refresh(chart);
+- id: refresh_ui
+  mode: single
+  then:
+  - lambda: !lambda |
+      const bool ha = id(panel_api).is_connected_with_state_subscription();
+      auto text = [](lv_obj_t *label, const std::string &v) {
+        if (v != lv_label_get_text(label)) lv_label_set_text(label, v.c_str());
+      };
+      auto disabled = [](lv_obj_t *w, bool value) {
+        if (value) lv_obj_add_state(w, LV_STATE_DISABLED);
+        else lv_obj_remove_state(w, LV_STATE_DISABLED);
+      };
+      auto known = [ha](const std::string &v) { return ha && !v.empty() && v != "unknown" && v != "unavailable" && v != "None"; };
+      auto temp = [ha](float v) -> std::string { return ha && std::isfinite(v) ? str_sprintf("%.1f °C", v) : std::string("-- °C"); };
+      text(id(connection_label), ha ? "Home Assistant povezan" : "BREZ POVEZAVE S HA");
+      lv_obj_set_style_text_color(id(connection_label), lv_color_hex(ha ? 0x4ADE80 : 0xF87171), LV_PART_MAIN);
+      text(id(hpout_label), temp(id(t_hpout).state));
+      text(id(dhw_label), temp(id(t_dhw).state));
+      text(id(tg_label), temp(id(t_tg).state));
+      bool power_known = ha && (id(hp_power_state).state == "on" || id(hp_power_state).state == "off");
+      bool power_on = power_known && id(hp_power_state).state == "on";
+      text(id(home_nl_power), !power_known ? "--" : power_on ? "VKLOP" : "IZKLOP");
+      lv_obj_set_style_bg_color(id(home_power_strip), lv_color_hex(power_on ? 0xFACC15 : 0x334155), LV_PART_MAIN);
+      for (auto *l : {id(home_power_icon), id(home_nl_power)})
+        lv_obj_set_style_text_color(l, lv_color_hex(power_on ? 0x1F2937 : 0xCBD5E1), LV_PART_MAIN);
+      text(id(home_current_mode), known(id(current_mode).state) ? id(current_mode).state : std::string("Ni podatka"));
+      text(id(home_requested_mode), known(id(requested_mode).state) ? id(requested_mode).state : std::string("Ni podatka"));
+      text(id(settings_mode_label), known(id(requested_mode).state) ? std::string("Rezim NL: ") + id(requested_mode).state : std::string("Rezim NL: ni podatka"));
+      text(id(settings_power_label), !id(draft_power_known) ? "NL: NI PODATKA" : id(draft_power) ? "NL: VKLOP" : "NL: IZKLOP");
+      lv_obj_set_style_bg_color(id(settings_power_button), lv_color_hex(id(draft_power_known) && id(draft_power) ? 0xFACC15 : 0x334155), LV_PART_MAIN);
+      for (auto *l : {id(settings_power_icon), id(settings_power_label)})
+        lv_obj_set_style_text_color(l, lv_color_hex(id(draft_power_known) && id(draft_power) ? 0x1F2937 : 0xCBD5E1), LV_PART_MAIN);
+      disabled(id(settings_power_button), !ha || !power_known || !id(draft_power_known) || id(save_busy) || !id(settings_active));
+      text(id(settings_command_status), !ha ? std::string("BREZ POVEZAVE S HA") : id(settings_status));
+      disabled(id(exit_button), id(save_busy));
+      disabled(id(save_button), id(save_busy) || !(id(dirty_heating) || id(dirty_dhw) || id(dirty_cooling) || (id(dirty_dhw_mode) || id(dirty_gretje) || id(dirty_hlajenje) || id(dirty_nocno)) || id(dirty_power)) || !(id(panel_api).is_connected_with_state_subscription() && id(settings_active) && !id(turbo_busy) && (!id(dirty_heating) || (std::isfinite(id(heating_target).state) && std::isfinite(id(draft_heating)) && id(draft_heating) >= 10 && id(draft_heating) <= 55)) && (!id(dirty_dhw) || (std::isfinite(id(dhw_target).state) && std::isfinite(id(draft_dhw)) && id(draft_dhw) >= 10 && id(draft_dhw) <= 60)) && (!id(dirty_cooling) || (std::isfinite(id(cooling_target).state) && std::isfinite(id(draft_cooling)) && id(draft_cooling) >= 10 && id(draft_cooling) <= 25)) && (!id(dirty_dhw_mode) || (id(known_dhw_mode) && (id(dhw_mode_state).state == "on" || id(dhw_mode_state).state == "off"))) && (!id(dirty_gretje) || (id(known_gretje) && (id(gretje_state).state == "on" || id(gretje_state).state == "off"))) && (!id(dirty_hlajenje) || (id(known_hlajenje) && (id(hlajenje_state).state == "on" || id(hlajenje_state).state == "off"))) && (!id(dirty_nocno) || (id(known_nocno) && (id(nocno_state).state == "on" || id(nocno_state).state == "off"))) && !(id(draft_gretje) && id(draft_hlajenje)) && (!id(dirty_power) || (id(draft_power_known) && (id(hp_power_state).state == "on" || id(hp_power_state).state == "off")))));
+      disabled(id(confirm_on_button), id(save_busy) || !(id(panel_api).is_connected_with_state_subscription() && id(settings_active) && !id(turbo_busy) && (!id(dirty_heating) || (std::isfinite(id(heating_target).state) && std::isfinite(id(draft_heating)) && id(draft_heating) >= 10 && id(draft_heating) <= 55)) && (!id(dirty_dhw) || (std::isfinite(id(dhw_target).state) && std::isfinite(id(draft_dhw)) && id(draft_dhw) >= 10 && id(draft_dhw) <= 60)) && (!id(dirty_cooling) || (std::isfinite(id(cooling_target).state) && std::isfinite(id(draft_cooling)) && id(draft_cooling) >= 10 && id(draft_cooling) <= 25)) && (!id(dirty_dhw_mode) || (id(known_dhw_mode) && (id(dhw_mode_state).state == "on" || id(dhw_mode_state).state == "off"))) && (!id(dirty_gretje) || (id(known_gretje) && (id(gretje_state).state == "on" || id(gretje_state).state == "off"))) && (!id(dirty_hlajenje) || (id(known_hlajenje) && (id(hlajenje_state).state == "on" || id(hlajenje_state).state == "off"))) && (!id(dirty_nocno) || (id(known_nocno) && (id(nocno_state).state == "on" || id(nocno_state).state == "off"))) && !(id(draft_gretje) && id(draft_hlajenje)) && (!id(dirty_power) || (id(draft_power_known) && (id(hp_power_state).state == "on" || id(hp_power_state).state == "off")))));
+      disabled(id(confirm_off_button), id(save_busy) || !(id(panel_api).is_connected_with_state_subscription() && id(settings_active) && !id(turbo_busy) && (!id(dirty_heating) || (std::isfinite(id(heating_target).state) && std::isfinite(id(draft_heating)) && id(draft_heating) >= 10 && id(draft_heating) <= 55)) && (!id(dirty_dhw) || (std::isfinite(id(dhw_target).state) && std::isfinite(id(draft_dhw)) && id(draft_dhw) >= 10 && id(draft_dhw) <= 60)) && (!id(dirty_cooling) || (std::isfinite(id(cooling_target).state) && std::isfinite(id(draft_cooling)) && id(draft_cooling) >= 10 && id(draft_cooling) <= 25)) && (!id(dirty_dhw_mode) || (id(known_dhw_mode) && (id(dhw_mode_state).state == "on" || id(dhw_mode_state).state == "off"))) && (!id(dirty_gretje) || (id(known_gretje) && (id(gretje_state).state == "on" || id(gretje_state).state == "off"))) && (!id(dirty_hlajenje) || (id(known_hlajenje) && (id(hlajenje_state).state == "on" || id(hlajenje_state).state == "off"))) && (!id(dirty_nocno) || (id(known_nocno) && (id(nocno_state).state == "on" || id(nocno_state).state == "off"))) && !(id(draft_gretje) && id(draft_hlajenje)) && (!id(dirty_power) || (id(draft_power_known) && (id(hp_power_state).state == "on" || id(hp_power_state).state == "off")))));
+      bool heating_valid = ha && std::isfinite(id(heating_target).state) && std::isfinite(id(draft_heating));
+      text(id(heating_target_label), std::isfinite(id(draft_heating)) ? str_sprintf("%.0f °C", id(draft_heating)) : std::string("-- °C"));
+      lv_obj_set_style_text_color(id(heating_target_label), lv_color_hex(id(dirty_heating) ? 0xFACC15 : 0xF1F5F9), LV_PART_MAIN);
+      disabled(id(heating_minus), !heating_valid || id(save_busy) || !id(settings_active) || id(draft_heating) <= 10);
+      disabled(id(heating_plus), !heating_valid || id(save_busy) || !id(settings_active) || id(draft_heating) >= 55);
+      bool dhw_valid = ha && std::isfinite(id(dhw_target).state) && std::isfinite(id(draft_dhw));
+      text(id(dhw_target_label), std::isfinite(id(draft_dhw)) ? str_sprintf("%.0f °C", id(draft_dhw)) : std::string("-- °C"));
+      lv_obj_set_style_text_color(id(dhw_target_label), lv_color_hex(id(dirty_dhw) ? 0xFACC15 : 0xF1F5F9), LV_PART_MAIN);
+      disabled(id(dhw_minus), !dhw_valid || id(save_busy) || !id(settings_active) || id(draft_dhw) <= 10);
+      disabled(id(dhw_plus), !dhw_valid || id(save_busy) || !id(settings_active) || id(draft_dhw) >= 60);
+      bool cooling_valid = ha && std::isfinite(id(cooling_target).state) && std::isfinite(id(draft_cooling));
+      text(id(cooling_target_label), std::isfinite(id(draft_cooling)) ? str_sprintf("%.0f °C", id(draft_cooling)) : std::string("-- °C"));
+      lv_obj_set_style_text_color(id(cooling_target_label), lv_color_hex(id(dirty_cooling) ? 0xFACC15 : 0xF1F5F9), LV_PART_MAIN);
+      disabled(id(cooling_minus), !cooling_valid || id(save_busy) || !id(settings_active) || id(draft_cooling) <= 10);
+      disabled(id(cooling_plus), !cooling_valid || id(save_busy) || !id(settings_active) || id(draft_cooling) >= 25);
+      bool dhw_mode_valid = ha && ((id(dhw_mode_state).state == "on" || id(dhw_mode_state).state == "off") && id(known_dhw_mode));
+      disabled(id(dhw_mode_button), !dhw_mode_valid || id(save_busy) || !id(settings_active));
+      text(id(dhw_mode_label), !dhw_mode_valid ? "--" : id(draft_dhw_mode) ? "VKLOP" : "IZKLOP");
+      lv_obj_set_style_bg_color(id(dhw_mode_button), lv_color_hex(dhw_mode_valid && id(draft_dhw_mode) ? 0xFACC15 : 0x334155), LV_PART_MAIN);
+      lv_obj_set_style_border_width(id(dhw_mode_button), id(dirty_dhw_mode) ? 2 : 0, LV_PART_MAIN);
+      lv_obj_set_style_border_color(id(dhw_mode_button), lv_color_hex(0xFACC15), LV_PART_MAIN);
+      for (auto *l : {id(dhw_mode_title), id(dhw_mode_label)})
+        lv_obj_set_style_text_color(l, lv_color_hex(dhw_mode_valid && id(draft_dhw_mode) ? 0x1F2937 : 0xCBD5E1), LV_PART_MAIN);
+      bool gretje_valid = ha && ((id(gretje_state).state == "on" || id(gretje_state).state == "off") && id(known_gretje) && (id(hlajenje_state).state == "on" || id(hlajenje_state).state == "off") && id(known_hlajenje));
+      disabled(id(gretje_button), !gretje_valid || id(save_busy) || !id(settings_active));
+      text(id(gretje_label), !gretje_valid ? "--" : id(draft_gretje) ? "VKLOP" : "IZKLOP");
+      lv_obj_set_style_bg_color(id(gretje_button), lv_color_hex(gretje_valid && id(draft_gretje) ? 0xFACC15 : 0x334155), LV_PART_MAIN);
+      lv_obj_set_style_border_width(id(gretje_button), id(dirty_gretje) ? 2 : 0, LV_PART_MAIN);
+      lv_obj_set_style_border_color(id(gretje_button), lv_color_hex(0xFACC15), LV_PART_MAIN);
+      for (auto *l : {id(gretje_title), id(gretje_label)})
+        lv_obj_set_style_text_color(l, lv_color_hex(gretje_valid && id(draft_gretje) ? 0x1F2937 : 0xCBD5E1), LV_PART_MAIN);
+      bool hlajenje_valid = ha && ((id(hlajenje_state).state == "on" || id(hlajenje_state).state == "off") && id(known_hlajenje) && (id(gretje_state).state == "on" || id(gretje_state).state == "off") && id(known_gretje));
+      disabled(id(hlajenje_button), !hlajenje_valid || id(save_busy) || !id(settings_active));
+      text(id(hlajenje_label), !hlajenje_valid ? "--" : id(draft_hlajenje) ? "VKLOP" : "IZKLOP");
+      lv_obj_set_style_bg_color(id(hlajenje_button), lv_color_hex(hlajenje_valid && id(draft_hlajenje) ? 0xFACC15 : 0x334155), LV_PART_MAIN);
+      lv_obj_set_style_border_width(id(hlajenje_button), id(dirty_hlajenje) ? 2 : 0, LV_PART_MAIN);
+      lv_obj_set_style_border_color(id(hlajenje_button), lv_color_hex(0xFACC15), LV_PART_MAIN);
+      for (auto *l : {id(hlajenje_title), id(hlajenje_label)})
+        lv_obj_set_style_text_color(l, lv_color_hex(hlajenje_valid && id(draft_hlajenje) ? 0x1F2937 : 0xCBD5E1), LV_PART_MAIN);
+      bool nocno_valid = ha && ((id(nocno_state).state == "on" || id(nocno_state).state == "off") && id(known_nocno));
+      disabled(id(nocno_button), !nocno_valid || id(save_busy) || !id(settings_active));
+      text(id(nocno_label), !nocno_valid ? "--" : id(draft_nocno) ? "VKLOP" : "IZKLOP");
+      lv_obj_set_style_bg_color(id(nocno_button), lv_color_hex(nocno_valid && id(draft_nocno) ? 0xFACC15 : 0x334155), LV_PART_MAIN);
+      lv_obj_set_style_border_width(id(nocno_button), id(dirty_nocno) ? 2 : 0, LV_PART_MAIN);
+      lv_obj_set_style_border_color(id(nocno_button), lv_color_hex(0xFACC15), LV_PART_MAIN);
+      for (auto *l : {id(nocno_title), id(nocno_label)})
+        lv_obj_set_style_text_color(l, lv_color_hex(nocno_valid && id(draft_nocno) ? 0x1F2937 : 0xCBD5E1), LV_PART_MAIN);
+      text(id(relay_connection_label), ha ? "Stanja iz Home Assistanta" : "BREZ POVEZAVE S HA");
+      auto relay = [&](const std::string &s, lv_obj_t *label, lv_obj_t *indicator) {
+        bool valid = ha && (s == "on" || s == "off");
+        text(label, !valid ? "NI PODATKA" : s == "on" ? "RELE ON" : "RELE OFF");
+        uint32_t color = !valid ? 0xFBBF24 : s == "on" ? 0x4ADE80 : 0x64748B;
+        lv_obj_set_style_text_color(label, lv_color_hex(color), LV_PART_MAIN);
+        lv_obj_set_style_bg_color(indicator, lv_color_hex(color), LV_PART_MAIN);
+      };
+      relay(id(relay1_state).state,id(relay1_label),id(relay1_indicator));
+      relay(id(relay2_state).state,id(relay2_label),id(relay2_indicator));
+      relay(id(relay3_state).state,id(relay3_label),id(relay3_indicator));
+      relay(id(relay4_state).state,id(relay4_label),id(relay4_indicator));
+      relay(id(relay5_state).state,id(relay5_label),id(relay5_indicator));
+      relay(id(relay6_state).state,id(relay6_label),id(relay6_indicator));
+      relay(id(relay7_state).state,id(relay7_label),id(relay7_indicator));
+      relay(id(relay8_state).state,id(relay8_label),id(relay8_indicator));
+      auto flow_switch = [&](const std::string &s, lv_obj_t *l) {
+        const bool valid = ha && (s == "on" || s == "off");
+        text(l, !valid ? "Ni podatka" : s == "on" ? "ON / AKTIVNO" : "OFF / NEAKTIVNO");
+        lv_obj_set_style_text_color(l, lv_color_hex(!valid ? 0x94A3B8 : s == "on" ? 0x4ADE80 : 0xFBBF24), LV_PART_MAIN);
+      };
+      flow_switch(id(diag_geo_fs).state, id(diag_geo_fs_label));
+      flow_switch(id(diag_ac_fs).state, id(diag_ac_fs_label));
+      const bool error_known = ha && (id(diag_error_active).state == "on" || id(diag_error_active).state == "off");
+      const bool error_on = error_known && id(diag_error_active).state == "on";
+      std::string error = "Ni podatka o napakah";
+      if (error_known && !error_on) error = "Brez aktivnih napak";
+      if (error_on) {
+        error = known(id(diag_error_code).state) ? id(diag_error_code).state : "Aktivna napaka";
+        if (known(id(diag_error).state)) error += " - " + id(diag_error).state;
+      }
+      text(id(diag_error_label), error);
+      lv_obj_set_style_text_color(id(diag_error_label), lv_color_hex(error_on ? 0xF87171 : error_known ? 0x4ADE80 : 0x94A3B8), LV_PART_MAIN);
+      text(id(diag_frequency_label), ha && std::isfinite(id(diag_frequency).state) ? str_sprintf("%.0f Hz", id(diag_frequency).state) : std::string("-- Hz"));
+      text(id(diag_geo_temp_label), temp(id(diag_geo_temp).state));
+      text(id(diag_ac_temp_label), temp(id(diag_ac_inlet).state) + " / " + temp(id(t_hpout).state));
+      text(id(diag_pump_mode_label), known(id(diag_pump_mode).state) ? id(diag_pump_mode).state : "Ni podatka");
+      auto flow = [ha](float v) -> std::string { return ha && std::isfinite(v) ? str_sprintf("%.1f", v) : std::string("--"); };
+      text(id(diag_flow_label), flow(id(diag_geo_flow).state) + " / " + flow(id(diag_ac_flow).state) + " L/min");
+      text(id(diag_rs485_label), !ha ? "Brez HA" : id(diag_rs485).state == "on" ? "POVEZANO" : id(diag_rs485).state == "off" ? "BREZ POVEZAVE" : "Ni podatka");
+      auto condition = [](const std::string &s) -> std::string {
+        if (s == "sunny") return "Soncno";
+        if (s == "clear-night") return "Jasno";
+        if (s == "partlycloudy") return "Delno oblacno";
+        if (s == "cloudy") return "Oblacno";
+        if (s == "rainy") return "Dez";
+        if (s == "pouring") return "Mocan dez";
+        if (s == "snowy") return "Sneg";
+        if (s == "snowy-rainy") return "Dez in sneg";
+        if (s == "fog") return "Megla";
+        if (s == "lightning" || s == "lightning-rainy") return "Nevihte";
+        if (s == "windy" || s == "windy-variant") return "Vetrovno";
+        if (s == "hail") return "Toca";
+        return s;
+      };
+      std::string unit = known(id(weather_temperature_unit).state) ? id(weather_temperature_unit).state : "";
+      std::string now = "Ni vremenskih podatkov";
+      if (known(id(weather_condition).state)) {
+        now = condition(id(weather_condition).state);
+        if (std::isfinite(id(weather_temperature).state)) now += str_sprintf("  %.1f ", id(weather_temperature).state) + unit;
+        if (std::isfinite(id(weather_humidity).state)) now += str_sprintf("  Vlaga %.0f %%", id(weather_humidity).state);
+      }
+      text(id(weather_now_label), now);
+      lv_obj_t *forecast_labels[] = {id(forecast_label_0), id(forecast_label_1), id(forecast_label_2)};
+      for (size_t i = 0; i < 3; ++i) text(forecast_labels[i], ha ? id(weather_forecast)[i] : std::string("Brez povezave s HA"));
+      std::string weather_message = !ha ? "Brez povezave s HA" : id(weather_status);
+      if (ha && id(weather_last_success) != 0 && millis() - id(weather_last_success) > 3600000UL)
+        weather_message = "Napoved je starejsa od ene ure. " + weather_message;
+      text(id(weather_status_label), weather_message);
+      const bool turbo_known = ha && (id(turbo_state).state == "on" || id(turbo_state).state == "off");
+      const bool turbo_on = turbo_known && id(turbo_state).state == "on";
+      text(id(turbo_label), id(turbo_busy) ? "CAKAM" : !turbo_known ? "--" : turbo_on ? "VKLOP" : "IZKLOP");
+      lv_obj_set_style_bg_color(id(turbo_button), lv_color_hex(turbo_on ? 0xFACC15 : 0x334155), LV_PART_MAIN);
+      for (auto *l : {id(turbo_title), id(turbo_label)})
+        lv_obj_set_style_text_color(l, lv_color_hex(turbo_on ? 0x1F2937 : 0xCBD5E1), LV_PART_MAIN);
+      disabled(id(turbo_button), !turbo_known || id(turbo_busy) || id(save_busy));
+      disabled(id(home_power_strip), id(turbo_busy) || id(save_busy));
+      disabled(id(home_settings_button), id(turbo_busy) || id(save_busy));
+      disabled(id(turbo_confirm_on), !turbo_known || id(turbo_busy) || id(save_busy));
+      disabled(id(turbo_confirm_off), !turbo_known || id(turbo_busy) || id(save_busy));
+  - if:
+      condition:
+        lambda: !lambda |-
+          return !(id(panel_api).is_connected_with_state_subscription());
+      then:
+      - lvgl.widget.hide:
+        - confirm_power_on
+        - confirm_power_off
+        - turbo_on_dialog
+        - turbo_off_dialog
+- id: open_settings
+  mode: single
+  then:
+  - if:
+      condition:
+        lambda: !lambda |-
+          return !id(save_busy) && !id(turbo_busy);
+      then:
+      - lambda: !lambda |-
+          id(settings_active) = true;
+          id(settings_status).clear();
+          id(save_failed) = false;
+          id(draft_heating) = id(panel_api).is_connected_with_state_subscription() ? id(heating_target).state : NAN;
+          id(base_heating) = id(draft_heating);
+          id(dirty_heating) = false;
+          id(draft_dhw) = id(panel_api).is_connected_with_state_subscription() ? id(dhw_target).state : NAN;
+          id(base_dhw) = id(draft_dhw);
+          id(dirty_dhw) = false;
+          id(draft_cooling) = id(panel_api).is_connected_with_state_subscription() ? id(cooling_target).state : NAN;
+          id(base_cooling) = id(draft_cooling);
+          id(dirty_cooling) = false;
+          id(draft_power_known) = id(panel_api).is_connected_with_state_subscription() && (id(hp_power_state).state == "on" || id(hp_power_state).state == "off");
+          id(draft_power) = id(draft_power_known) && id(hp_power_state).state == "on";
+          id(base_power) = id(draft_power);
+          id(dirty_power) = false;
+          id(known_dhw_mode) = id(panel_api).is_connected_with_state_subscription() && (id(dhw_mode_state).state == "on" || id(dhw_mode_state).state == "off");
+          id(draft_dhw_mode) = id(known_dhw_mode) && id(dhw_mode_state).state == "on";
+          id(base_dhw_mode) = id(draft_dhw_mode);
+          id(dirty_dhw_mode) = false;
+          id(known_gretje) = id(panel_api).is_connected_with_state_subscription() && (id(gretje_state).state == "on" || id(gretje_state).state == "off");
+          id(draft_gretje) = id(known_gretje) && id(gretje_state).state == "on";
+          id(base_gretje) = id(draft_gretje);
+          id(dirty_gretje) = false;
+          id(known_hlajenje) = id(panel_api).is_connected_with_state_subscription() && (id(hlajenje_state).state == "on" || id(hlajenje_state).state == "off");
+          id(draft_hlajenje) = id(known_hlajenje) && id(hlajenje_state).state == "on";
+          id(base_hlajenje) = id(draft_hlajenje);
+          id(dirty_hlajenje) = false;
+          id(known_nocno) = id(panel_api).is_connected_with_state_subscription() && (id(nocno_state).state == "on" || id(nocno_state).state == "off");
+          id(draft_nocno) = id(known_nocno) && id(nocno_state).state == "on";
+          id(base_nocno) = id(draft_nocno);
+          id(dirty_nocno) = false;
+      - script.execute: refresh_ui
+      - lvgl.page.show: settings_page
+- id: exit_settings
+  mode: single
+  then:
+  - if:
+      condition:
+        lambda: !lambda |-
+          return !id(save_busy);
+      then:
+      - lambda: !lambda |-
+          id(settings_active) = false;
+          id(dirty_heating) = id(dirty_dhw) = id(dirty_cooling) = id(dirty_power) = false;
+          id(settings_status).clear();
+          id(dirty_dhw_mode) = false;
+          id(dirty_gretje) = false;
+          id(dirty_hlajenje) = false;
+          id(dirty_nocno) = false;
+      - lvgl.widget.hide:
+        - confirm_power_on
+        - confirm_power_off
+        - turbo_on_dialog
+        - turbo_off_dialog
+      - lvgl.page.show: home_page
+- id: edit_heating
+  mode: single
+  parameters:
+    delta: float
+  then:
+  - if:
+      condition:
+        lambda: !lambda |-
+          return id(settings_active) && !id(save_busy) && id(panel_api).is_connected_with_state_subscription() && std::isfinite(id(heating_target).state) && std::isfinite(id(draft_heating));
+      then:
+      - lambda: !lambda |-
+          id(draft_heating) = std::max(10.0f,std::min(55.0f,id(draft_heating)+delta));
+          id(dirty_heating) = fabsf(id(draft_heating)-id(base_heating)) > 0.1f;
+          id(settings_status) = (id(dirty_heating) || id(dirty_dhw) || id(dirty_cooling) || (id(dirty_dhw_mode) || id(dirty_gretje) || id(dirty_hlajenje) || id(dirty_nocno)) || id(dirty_power)) ? "Neshranjene spremembe" : "";
+      - script.execute: refresh_ui
+- id: edit_dhw
+  mode: single
+  parameters:
+    delta: float
+  then:
+  - if:
+      condition:
+        lambda: !lambda |-
+          return id(settings_active) && !id(save_busy) && id(panel_api).is_connected_with_state_subscription() && std::isfinite(id(dhw_target).state) && std::isfinite(id(draft_dhw));
+      then:
+      - lambda: !lambda |-
+          id(draft_dhw) = std::max(10.0f,std::min(60.0f,id(draft_dhw)+delta));
+          id(dirty_dhw) = fabsf(id(draft_dhw)-id(base_dhw)) > 0.1f;
+          id(settings_status) = (id(dirty_heating) || id(dirty_dhw) || id(dirty_cooling) || (id(dirty_dhw_mode) || id(dirty_gretje) || id(dirty_hlajenje) || id(dirty_nocno)) || id(dirty_power)) ? "Neshranjene spremembe" : "";
+      - script.execute: refresh_ui
+- id: edit_cooling
+  mode: single
+  parameters:
+    delta: float
+  then:
+  - if:
+      condition:
+        lambda: !lambda |-
+          return id(settings_active) && !id(save_busy) && id(panel_api).is_connected_with_state_subscription() && std::isfinite(id(cooling_target).state) && std::isfinite(id(draft_cooling));
+      then:
+      - lambda: !lambda |-
+          id(draft_cooling) = std::max(10.0f,std::min(25.0f,id(draft_cooling)+delta));
+          id(dirty_cooling) = fabsf(id(draft_cooling)-id(base_cooling)) > 0.1f;
+          id(settings_status) = (id(dirty_heating) || id(dirty_dhw) || id(dirty_cooling) || (id(dirty_dhw_mode) || id(dirty_gretje) || id(dirty_hlajenje) || id(dirty_nocno)) || id(dirty_power)) ? "Neshranjene spremembe" : "";
+      - script.execute: refresh_ui
+- id: edit_power
+  mode: single
+  then:
+  - if:
+      condition:
+        lambda: !lambda |-
+          return id(settings_active) && !id(save_busy) && id(panel_api).is_connected_with_state_subscription() && (id(hp_power_state).state == "on" || id(hp_power_state).state == "off") && id(draft_power_known);
+      then:
+      - lambda: !lambda |-
+          id(draft_power) = !id(draft_power);
+          id(dirty_power) = id(draft_power) != id(base_power);
+          id(settings_status) = (id(dirty_heating) || id(dirty_dhw) || id(dirty_cooling) || (id(dirty_dhw_mode) || id(dirty_gretje) || id(dirty_hlajenje) || id(dirty_nocno)) || id(dirty_power)) ? "Neshranjene spremembe" : "";
+      - script.execute: refresh_ui
+- id: write_setting
+  mode: single
+  parameters:
+    kind: int
+    numeric: float
+    wanted: bool
+    token: uint32_t
+  then:
+  - lambda: !lambda |-
+      id(write_finished) = false;
+      id(write_ok) = false;
+  - if:
+      condition:
+        lambda: !lambda |-
+          return id(panel_api).is_connected_with_state_subscription() && id(save_busy) && !id(turbo_busy) && !(kind == 6 && wanted && id(hlajenje_state).state != "off") && !(kind == 7 && wanted && id(gretje_state).state != "off");
+      then:
+      - if:
+          condition:
+            lambda: !lambda |-
+              return kind < 3;
+          then:
+          - homeassistant.action:
+              action: number.set_value
+              data:
+                entity_id: !lambda |-
+                  if (kind == 0) return std::string("${heating_target_entity}");
+                  if (kind == 1) return std::string("${dhw_target_entity}");
+                  return std::string("${cooling_target_entity}");
+                value: !lambda |-
+                  return str_sprintf("%.0f", numeric);
+              on_success:
+              - lambda: !lambda |-
+                  if (token == id(write_token)) { id(write_finished) = true; id(write_ok) = true; }
+              on_error:
+              - lambda: !lambda |-
+                  if (token == id(write_token)) { id(write_finished) = true; id(write_ok) = false; }
+          else:
+          - if:
+              condition:
+                lambda: !lambda |-
+                  return wanted;
+              then:
+              - homeassistant.action:
+                  action: switch.turn_on
+                  data:
+                    entity_id: !lambda |-
+                      if (kind == 4) return std::string("${power_entity}");
+                      if (kind == 5) return std::string("${dhw_mode_entity}");
+                      if (kind == 6) return std::string("${gretje_entity}");
+                      if (kind == 7) return std::string("${hlajenje_entity}");
+                      if (kind == 8) return std::string("${nocno_entity}");
+                      return std::string();
+                  on_success:
+                  - lambda: !lambda |-
+                      if (token == id(write_token)) { id(write_finished) = true; id(write_ok) = true; }
+                  on_error:
+                  - lambda: !lambda |-
+                      if (token == id(write_token)) { id(write_finished) = true; id(write_ok) = false; }
+              else:
+              - homeassistant.action:
+                  action: switch.turn_off
+                  data:
+                    entity_id: !lambda |-
+                      if (kind == 4) return std::string("${power_entity}");
+                      if (kind == 5) return std::string("${dhw_mode_entity}");
+                      if (kind == 6) return std::string("${gretje_entity}");
+                      if (kind == 7) return std::string("${hlajenje_entity}");
+                      if (kind == 8) return std::string("${nocno_entity}");
+                      return std::string();
+                  on_success:
+                  - lambda: !lambda |-
+                      if (token == id(write_token)) { id(write_finished) = true; id(write_ok) = true; }
+                  on_error:
+                  - lambda: !lambda |-
+                      if (token == id(write_token)) { id(write_finished) = true; id(write_ok) = false; }
+      - wait_until:
+          condition:
+            lambda: !lambda |-
+              return id(write_finished) || !(id(panel_api).is_connected_with_state_subscription());
+          timeout: 8s
+      - if:
+          condition:
+            lambda: !lambda |-
+              return id(write_finished) && id(write_ok) && id(panel_api).is_connected_with_state_subscription();
+          then:
+          - wait_until:
+              condition:
+                lambda: !lambda |-
+                  if (!id(panel_api).is_connected_with_state_subscription()) return true;
+                  if (!id(panel_api).is_connected_with_state_subscription()) return false;
+                  switch (kind) {
+                  case 0: return std::isfinite(id(heating_target).state) && fabsf(id(heating_target).state-numeric) < 0.1f;
+                  case 1: return std::isfinite(id(dhw_target).state) && fabsf(id(dhw_target).state-numeric) < 0.1f;
+                  case 2: return std::isfinite(id(cooling_target).state) && fabsf(id(cooling_target).state-numeric) < 0.1f;
+                  case 4: return id(hp_power_state).state == (wanted ? "on" : "off");
+                  case 5: return id(dhw_mode_state).state == (wanted ? "on" : "off");
+                  case 6: return id(gretje_state).state == (wanted ? "on" : "off");
+                  case 7: return id(hlajenje_state).state == (wanted ? "on" : "off");
+                  case 8: return id(nocno_state).state == (wanted ? "on" : "off");
+                  default: return false;
+                  }
+              timeout: 15s
+          - lambda: !lambda |-
+              id(write_ok) = ([&]() -> bool {
+              if (!id(panel_api).is_connected_with_state_subscription()) return false;
+              switch (kind) {
+              case 0: return std::isfinite(id(heating_target).state) && fabsf(id(heating_target).state-numeric) < 0.1f;
+              case 1: return std::isfinite(id(dhw_target).state) && fabsf(id(dhw_target).state-numeric) < 0.1f;
+              case 2: return std::isfinite(id(cooling_target).state) && fabsf(id(cooling_target).state-numeric) < 0.1f;
+              case 4: return id(hp_power_state).state == (wanted ? "on" : "off");
+              case 5: return id(dhw_mode_state).state == (wanted ? "on" : "off");
+              case 6: return id(gretje_state).state == (wanted ? "on" : "off");
+              case 7: return id(hlajenje_state).state == (wanted ? "on" : "off");
+              case 8: return id(nocno_state).state == (wanted ? "on" : "off");
+              default: return false;
+              }
+              })();
+          else:
+          - lambda: !lambda |-
+              id(write_ok) = false;
+- id: save_settings
+  mode: single
+  then:
+  - if:
+      condition:
+        lambda: !lambda |-
+          return !id(save_busy) && (id(dirty_heating) || id(dirty_dhw) || id(dirty_cooling) || (id(dirty_dhw_mode) || id(dirty_gretje) || id(dirty_hlajenje) || id(dirty_nocno)) || id(dirty_power)) && (id(panel_api).is_connected_with_state_subscription() && id(settings_active) && !id(turbo_busy) && (!id(dirty_heating) || (std::isfinite(id(heating_target).state) && std::isfinite(id(draft_heating)) && id(draft_heating) >= 10 && id(draft_heating) <= 55)) && (!id(dirty_dhw) || (std::isfinite(id(dhw_target).state) && std::isfinite(id(draft_dhw)) && id(draft_dhw) >= 10 && id(draft_dhw) <= 60)) && (!id(dirty_cooling) || (std::isfinite(id(cooling_target).state) && std::isfinite(id(draft_cooling)) && id(draft_cooling) >= 10 && id(draft_cooling) <= 25)) && (!id(dirty_dhw_mode) || (id(known_dhw_mode) && (id(dhw_mode_state).state == "on" || id(dhw_mode_state).state == "off"))) && (!id(dirty_gretje) || (id(known_gretje) && (id(gretje_state).state == "on" || id(gretje_state).state == "off"))) && (!id(dirty_hlajenje) || (id(known_hlajenje) && (id(hlajenje_state).state == "on" || id(hlajenje_state).state == "off"))) && (!id(dirty_nocno) || (id(known_nocno) && (id(nocno_state).state == "on" || id(nocno_state).state == "off"))) && !(id(draft_gretje) && id(draft_hlajenje)) && (!id(dirty_power) || (id(draft_power_known) && (id(hp_power_state).state == "on" || id(hp_power_state).state == "off"))));
+      then:
+      - lambda: !lambda |-
+          id(save_busy) = true;
+          id(save_failed) = false;
+          id(save_confirmed) = 0;
+          id(settings_status) = "Shranjujem ...";
+      - script.execute: refresh_ui
+      - if:
+          condition:
+            lambda: !lambda |-
+              return id(dirty_power) && !id(draft_power);
+          then:
+          - if:
+              condition:
+                lambda: !lambda |-
+                  return !id(save_failed) && id(dirty_power);
+              then:
+              - if:
+                  condition:
+                    lambda: !lambda |-
+                      return id(panel_api).is_connected_with_state_subscription() && (id(hp_power_state).state == "on" || id(hp_power_state).state == "off");
+                  then:
+                  - if:
+                      condition:
+                        lambda: !lambda |-
+                          return id(hp_power_state).state == (id(draft_power) ? "on" : "off");
+                      then:
+                      - lambda: !lambda |-
+                          id(write_ok) = true;
+                      else:
+                      - script.execute:
+                          id: write_setting
+                          kind: 4
+                          numeric: 0.0
+                          wanted: !lambda |-
+                            return id(draft_power);
+                          token: !lambda |-
+                            return ++id(write_token);
+                      - script.wait: write_setting
+                  - if:
+                      condition:
+                        lambda: !lambda |-
+                          return id(write_ok);
+                      then:
+                      - lambda: !lambda |-
+                          id(dirty_power) = false;
+                          id(base_power) = id(draft_power);
+                          ++id(save_confirmed);
+                      else:
+                      - lambda: !lambda |-
+                          id(save_failed) = true;
+                  else:
+                  - lambda: !lambda |-
+                      id(save_failed) = true;
+      - if:
+          condition:
+            lambda: !lambda |-
+              return !id(save_failed) && id(dirty_heating);
+          then:
+          - if:
+              condition:
+                lambda: !lambda |-
+                  return id(panel_api).is_connected_with_state_subscription() && std::isfinite(id(heating_target).state);
+              then:
+              - if:
+                  condition:
+                    lambda: !lambda |-
+                      return fabsf(id(heating_target).state - id(draft_heating)) < 0.1f;
+                  then:
+                  - lambda: !lambda |-
+                      id(write_ok) = true;
+                  else:
+                  - script.execute:
+                      id: write_setting
+                      kind: 0
+                      numeric: !lambda |-
+                        return id(draft_heating);
+                      wanted: false
+                      token: !lambda |-
+                        return ++id(write_token);
+                  - script.wait: write_setting
+              - if:
+                  condition:
+                    lambda: !lambda |-
+                      return id(write_ok);
+                  then:
+                  - lambda: !lambda |-
+                      id(dirty_heating) = false;
+                      id(base_heating) = id(draft_heating);
+                      ++id(save_confirmed);
+                  else:
+                  - lambda: !lambda |-
+                      id(save_failed) = true;
+              else:
+              - lambda: !lambda |-
+                  id(save_failed) = true;
+      - if:
+          condition:
+            lambda: !lambda |-
+              return !id(save_failed) && id(dirty_dhw);
+          then:
+          - if:
+              condition:
+                lambda: !lambda |-
+                  return id(panel_api).is_connected_with_state_subscription() && std::isfinite(id(dhw_target).state);
+              then:
+              - if:
+                  condition:
+                    lambda: !lambda |-
+                      return fabsf(id(dhw_target).state - id(draft_dhw)) < 0.1f;
+                  then:
+                  - lambda: !lambda |-
+                      id(write_ok) = true;
+                  else:
+                  - script.execute:
+                      id: write_setting
+                      kind: 1
+                      numeric: !lambda |-
+                        return id(draft_dhw);
+                      wanted: false
+                      token: !lambda |-
+                        return ++id(write_token);
+                  - script.wait: write_setting
+              - if:
+                  condition:
+                    lambda: !lambda |-
+                      return id(write_ok);
+                  then:
+                  - lambda: !lambda |-
+                      id(dirty_dhw) = false;
+                      id(base_dhw) = id(draft_dhw);
+                      ++id(save_confirmed);
+                  else:
+                  - lambda: !lambda |-
+                      id(save_failed) = true;
+              else:
+              - lambda: !lambda |-
+                  id(save_failed) = true;
+      - if:
+          condition:
+            lambda: !lambda |-
+              return !id(save_failed) && id(dirty_cooling);
+          then:
+          - if:
+              condition:
+                lambda: !lambda |-
+                  return id(panel_api).is_connected_with_state_subscription() && std::isfinite(id(cooling_target).state);
+              then:
+              - if:
+                  condition:
+                    lambda: !lambda |-
+                      return fabsf(id(cooling_target).state - id(draft_cooling)) < 0.1f;
+                  then:
+                  - lambda: !lambda |-
+                      id(write_ok) = true;
+                  else:
+                  - script.execute:
+                      id: write_setting
+                      kind: 2
+                      numeric: !lambda |-
+                        return id(draft_cooling);
+                      wanted: false
+                      token: !lambda |-
+                        return ++id(write_token);
+                  - script.wait: write_setting
+              - if:
+                  condition:
+                    lambda: !lambda |-
+                      return id(write_ok);
+                  then:
+                  - lambda: !lambda |-
+                      id(dirty_cooling) = false;
+                      id(base_cooling) = id(draft_cooling);
+                      ++id(save_confirmed);
+                  else:
+                  - lambda: !lambda |-
+                      id(save_failed) = true;
+              else:
+              - lambda: !lambda |-
+                  id(save_failed) = true;
+      - if:
+          condition:
+            lambda: !lambda |-
+              return !id(draft_dhw_mode);
+          then:
+          - if:
+              condition:
+                lambda: !lambda |-
+                  return !id(save_failed) && id(dirty_dhw_mode);
+              then:
+              - if:
+                  condition:
+                    lambda: !lambda |-
+                      return id(panel_api).is_connected_with_state_subscription() && (id(dhw_mode_state).state == "on" || id(dhw_mode_state).state == "off");
+                  then:
+                  - if:
+                      condition:
+                        lambda: !lambda |-
+                          return id(dhw_mode_state).state == (id(draft_dhw_mode) ? "on" : "off");
+                      then:
+                      - lambda: !lambda |-
+                          id(write_ok) = true;
+                      else:
+                      - script.execute:
+                          id: write_setting
+                          kind: 5
+                          numeric: 0.0
+                          wanted: !lambda |-
+                            return id(draft_dhw_mode);
+                          token: !lambda |-
+                            return ++id(write_token);
+                      - script.wait: write_setting
+                  - if:
+                      condition:
+                        lambda: !lambda |-
+                          return id(write_ok);
+                      then:
+                      - lambda: !lambda |-
+                          id(dirty_dhw_mode) = false;
+                          id(base_dhw_mode) = id(draft_dhw_mode);
+                          ++id(save_confirmed);
+                      else:
+                      - lambda: !lambda |-
+                          id(save_failed) = true;
+                  else:
+                  - lambda: !lambda |-
+                      id(save_failed) = true;
+      - if:
+          condition:
+            lambda: !lambda |-
+              return !id(draft_gretje);
+          then:
+          - if:
+              condition:
+                lambda: !lambda |-
+                  return !id(save_failed) && id(dirty_gretje);
+              then:
+              - if:
+                  condition:
+                    lambda: !lambda |-
+                      return id(panel_api).is_connected_with_state_subscription() && (id(gretje_state).state == "on" || id(gretje_state).state == "off");
+                  then:
+                  - if:
+                      condition:
+                        lambda: !lambda |-
+                          return id(gretje_state).state == (id(draft_gretje) ? "on" : "off");
+                      then:
+                      - lambda: !lambda |-
+                          id(write_ok) = true;
+                      else:
+                      - script.execute:
+                          id: write_setting
+                          kind: 6
+                          numeric: 0.0
+                          wanted: !lambda |-
+                            return id(draft_gretje);
+                          token: !lambda |-
+                            return ++id(write_token);
+                      - script.wait: write_setting
+                  - if:
+                      condition:
+                        lambda: !lambda |-
+                          return id(write_ok);
+                      then:
+                      - lambda: !lambda |-
+                          id(dirty_gretje) = false;
+                          id(base_gretje) = id(draft_gretje);
+                          ++id(save_confirmed);
+                      else:
+                      - lambda: !lambda |-
+                          id(save_failed) = true;
+                  else:
+                  - lambda: !lambda |-
+                      id(save_failed) = true;
+      - if:
+          condition:
+            lambda: !lambda |-
+              return !id(draft_hlajenje);
+          then:
+          - if:
+              condition:
+                lambda: !lambda |-
+                  return !id(save_failed) && id(dirty_hlajenje);
+              then:
+              - if:
+                  condition:
+                    lambda: !lambda |-
+                      return id(panel_api).is_connected_with_state_subscription() && (id(hlajenje_state).state == "on" || id(hlajenje_state).state == "off");
+                  then:
+                  - if:
+                      condition:
+                        lambda: !lambda |-
+                          return id(hlajenje_state).state == (id(draft_hlajenje) ? "on" : "off");
+                      then:
+                      - lambda: !lambda |-
+                          id(write_ok) = true;
+                      else:
+                      - script.execute:
+                          id: write_setting
+                          kind: 7
+                          numeric: 0.0
+                          wanted: !lambda |-
+                            return id(draft_hlajenje);
+                          token: !lambda |-
+                            return ++id(write_token);
+                      - script.wait: write_setting
+                  - if:
+                      condition:
+                        lambda: !lambda |-
+                          return id(write_ok);
+                      then:
+                      - lambda: !lambda |-
+                          id(dirty_hlajenje) = false;
+                          id(base_hlajenje) = id(draft_hlajenje);
+                          ++id(save_confirmed);
+                      else:
+                      - lambda: !lambda |-
+                          id(save_failed) = true;
+                  else:
+                  - lambda: !lambda |-
+                      id(save_failed) = true;
+      - if:
+          condition:
+            lambda: !lambda |-
+              return !id(draft_nocno);
+          then:
+          - if:
+              condition:
+                lambda: !lambda |-
+                  return !id(save_failed) && id(dirty_nocno);
+              then:
+              - if:
+                  condition:
+                    lambda: !lambda |-
+                      return id(panel_api).is_connected_with_state_subscription() && (id(nocno_state).state == "on" || id(nocno_state).state == "off");
+                  then:
+                  - if:
+                      condition:
+                        lambda: !lambda |-
+                          return id(nocno_state).state == (id(draft_nocno) ? "on" : "off");
+                      then:
+                      - lambda: !lambda |-
+                          id(write_ok) = true;
+                      else:
+                      - script.execute:
+                          id: write_setting
+                          kind: 8
+                          numeric: 0.0
+                          wanted: !lambda |-
+                            return id(draft_nocno);
+                          token: !lambda |-
+                            return ++id(write_token);
+                      - script.wait: write_setting
+                  - if:
+                      condition:
+                        lambda: !lambda |-
+                          return id(write_ok);
+                      then:
+                      - lambda: !lambda |-
+                          id(dirty_nocno) = false;
+                          id(base_nocno) = id(draft_nocno);
+                          ++id(save_confirmed);
+                      else:
+                      - lambda: !lambda |-
+                          id(save_failed) = true;
+                  else:
+                  - lambda: !lambda |-
+                      id(save_failed) = true;
+      - if:
+          condition:
+            lambda: !lambda |-
+              return id(draft_dhw_mode);
+          then:
+          - if:
+              condition:
+                lambda: !lambda |-
+                  return !id(save_failed) && id(dirty_dhw_mode);
+              then:
+              - if:
+                  condition:
+                    lambda: !lambda |-
+                      return id(panel_api).is_connected_with_state_subscription() && (id(dhw_mode_state).state == "on" || id(dhw_mode_state).state == "off");
+                  then:
+                  - if:
+                      condition:
+                        lambda: !lambda |-
+                          return id(dhw_mode_state).state == (id(draft_dhw_mode) ? "on" : "off");
+                      then:
+                      - lambda: !lambda |-
+                          id(write_ok) = true;
+                      else:
+                      - script.execute:
+                          id: write_setting
+                          kind: 5
+                          numeric: 0.0
+                          wanted: !lambda |-
+                            return id(draft_dhw_mode);
+                          token: !lambda |-
+                            return ++id(write_token);
+                      - script.wait: write_setting
+                  - if:
+                      condition:
+                        lambda: !lambda |-
+                          return id(write_ok);
+                      then:
+                      - lambda: !lambda |-
+                          id(dirty_dhw_mode) = false;
+                          id(base_dhw_mode) = id(draft_dhw_mode);
+                          ++id(save_confirmed);
+                      else:
+                      - lambda: !lambda |-
+                          id(save_failed) = true;
+                  else:
+                  - lambda: !lambda |-
+                      id(save_failed) = true;
+      - if:
+          condition:
+            lambda: !lambda |-
+              return id(draft_gretje);
+          then:
+          - if:
+              condition:
+                lambda: !lambda |-
+                  return !id(save_failed) && id(dirty_gretje);
+              then:
+              - if:
+                  condition:
+                    lambda: !lambda |-
+                      return id(panel_api).is_connected_with_state_subscription() && (id(gretje_state).state == "on" || id(gretje_state).state == "off");
+                  then:
+                  - if:
+                      condition:
+                        lambda: !lambda |-
+                          return id(gretje_state).state == (id(draft_gretje) ? "on" : "off");
+                      then:
+                      - lambda: !lambda |-
+                          id(write_ok) = true;
+                      else:
+                      - script.execute:
+                          id: write_setting
+                          kind: 6
+                          numeric: 0.0
+                          wanted: !lambda |-
+                            return id(draft_gretje);
+                          token: !lambda |-
+                            return ++id(write_token);
+                      - script.wait: write_setting
+                  - if:
+                      condition:
+                        lambda: !lambda |-
+                          return id(write_ok);
+                      then:
+                      - lambda: !lambda |-
+                          id(dirty_gretje) = false;
+                          id(base_gretje) = id(draft_gretje);
+                          ++id(save_confirmed);
+                      else:
+                      - lambda: !lambda |-
+                          id(save_failed) = true;
+                  else:
+                  - lambda: !lambda |-
+                      id(save_failed) = true;
+      - if:
+          condition:
+            lambda: !lambda |-
+              return id(draft_hlajenje);
+          then:
+          - if:
+              condition:
+                lambda: !lambda |-
+                  return !id(save_failed) && id(dirty_hlajenje);
+              then:
+              - if:
+                  condition:
+                    lambda: !lambda |-
+                      return id(panel_api).is_connected_with_state_subscription() && (id(hlajenje_state).state == "on" || id(hlajenje_state).state == "off");
+                  then:
+                  - if:
+                      condition:
+                        lambda: !lambda |-
+                          return id(hlajenje_state).state == (id(draft_hlajenje) ? "on" : "off");
+                      then:
+                      - lambda: !lambda |-
+                          id(write_ok) = true;
+                      else:
+                      - script.execute:
+                          id: write_setting
+                          kind: 7
+                          numeric: 0.0
+                          wanted: !lambda |-
+                            return id(draft_hlajenje);
+                          token: !lambda |-
+                            return ++id(write_token);
+                      - script.wait: write_setting
+                  - if:
+                      condition:
+                        lambda: !lambda |-
+                          return id(write_ok);
+                      then:
+                      - lambda: !lambda |-
+                          id(dirty_hlajenje) = false;
+                          id(base_hlajenje) = id(draft_hlajenje);
+                          ++id(save_confirmed);
+                      else:
+                      - lambda: !lambda |-
+                          id(save_failed) = true;
+                  else:
+                  - lambda: !lambda |-
+                      id(save_failed) = true;
+      - if:
+          condition:
+            lambda: !lambda |-
+              return id(draft_nocno);
+          then:
+          - if:
+              condition:
+                lambda: !lambda |-
+                  return !id(save_failed) && id(dirty_nocno);
+              then:
+              - if:
+                  condition:
+                    lambda: !lambda |-
+                      return id(panel_api).is_connected_with_state_subscription() && (id(nocno_state).state == "on" || id(nocno_state).state == "off");
+                  then:
+                  - if:
+                      condition:
+                        lambda: !lambda |-
+                          return id(nocno_state).state == (id(draft_nocno) ? "on" : "off");
+                      then:
+                      - lambda: !lambda |-
+                          id(write_ok) = true;
+                      else:
+                      - script.execute:
+                          id: write_setting
+                          kind: 8
+                          numeric: 0.0
+                          wanted: !lambda |-
+                            return id(draft_nocno);
+                          token: !lambda |-
+                            return ++id(write_token);
+                      - script.wait: write_setting
+                  - if:
+                      condition:
+                        lambda: !lambda |-
+                          return id(write_ok);
+                      then:
+                      - lambda: !lambda |-
+                          id(dirty_nocno) = false;
+                          id(base_nocno) = id(draft_nocno);
+                          ++id(save_confirmed);
+                      else:
+                      - lambda: !lambda |-
+                          id(save_failed) = true;
+                  else:
+                  - lambda: !lambda |-
+                      id(save_failed) = true;
+      - if:
+          condition:
+            lambda: !lambda |-
+              return id(dirty_power) && id(draft_power);
+          then:
+          - if:
+              condition:
+                lambda: !lambda |-
+                  return !id(save_failed) && id(dirty_power);
+              then:
+              - if:
+                  condition:
+                    lambda: !lambda |-
+                      return id(panel_api).is_connected_with_state_subscription() && (id(hp_power_state).state == "on" || id(hp_power_state).state == "off");
+                  then:
+                  - if:
+                      condition:
+                        lambda: !lambda |-
+                          return id(hp_power_state).state == (id(draft_power) ? "on" : "off");
+                      then:
+                      - lambda: !lambda |-
+                          id(write_ok) = true;
+                      else:
+                      - script.execute:
+                          id: write_setting
+                          kind: 4
+                          numeric: 0.0
+                          wanted: !lambda |-
+                            return id(draft_power);
+                          token: !lambda |-
+                            return ++id(write_token);
+                      - script.wait: write_setting
+                  - if:
+                      condition:
+                        lambda: !lambda |-
+                          return id(write_ok);
+                      then:
+                      - lambda: !lambda |-
+                          id(dirty_power) = false;
+                          id(base_power) = id(draft_power);
+                          ++id(save_confirmed);
+                      else:
+                      - lambda: !lambda |-
+                          id(save_failed) = true;
+                  else:
+                  - lambda: !lambda |-
+                      id(save_failed) = true;
+      - lambda: !lambda |-
+          id(save_busy) = false;
+          if (!id(save_failed)) id(settings_status) = "Shranjeno.";
+          else if (id(save_confirmed) > 0) id(settings_status) = "Delno shranjeno. Ponovi SAVE ali znova odpri nastavitve.";
+          else id(settings_status) = "Shranjevanje ni uspelo. Preveri HA.";
+      - script.execute: refresh_ui
+      else:
+      - lambda: !lambda |-
+          id(settings_status) = "Ni povezave ali podatkov za shranjevanje.";
+      - script.execute: refresh_ui
+- id: request_save
+  mode: single
+  then:
+  - if:
+      condition:
+        lambda: !lambda |-
+          return !id(save_busy) && (id(dirty_heating) || id(dirty_dhw) || id(dirty_cooling) || (id(dirty_dhw_mode) || id(dirty_gretje) || id(dirty_hlajenje) || id(dirty_nocno)) || id(dirty_power)) && (id(panel_api).is_connected_with_state_subscription() && id(settings_active) && !id(turbo_busy) && (!id(dirty_heating) || (std::isfinite(id(heating_target).state) && std::isfinite(id(draft_heating)) && id(draft_heating) >= 10 && id(draft_heating) <= 55)) && (!id(dirty_dhw) || (std::isfinite(id(dhw_target).state) && std::isfinite(id(draft_dhw)) && id(draft_dhw) >= 10 && id(draft_dhw) <= 60)) && (!id(dirty_cooling) || (std::isfinite(id(cooling_target).state) && std::isfinite(id(draft_cooling)) && id(draft_cooling) >= 10 && id(draft_cooling) <= 25)) && (!id(dirty_dhw_mode) || (id(known_dhw_mode) && (id(dhw_mode_state).state == "on" || id(dhw_mode_state).state == "off"))) && (!id(dirty_gretje) || (id(known_gretje) && (id(gretje_state).state == "on" || id(gretje_state).state == "off"))) && (!id(dirty_hlajenje) || (id(known_hlajenje) && (id(hlajenje_state).state == "on" || id(hlajenje_state).state == "off"))) && (!id(dirty_nocno) || (id(known_nocno) && (id(nocno_state).state == "on" || id(nocno_state).state == "off"))) && !(id(draft_gretje) && id(draft_hlajenje)) && (!id(dirty_power) || (id(draft_power_known) && (id(hp_power_state).state == "on" || id(hp_power_state).state == "off"))));
+      then:
+      - if:
+          condition:
+            lambda: !lambda |-
+              return id(dirty_power);
+          then:
+          - if:
+              condition:
+                lambda: !lambda |-
+                  return id(draft_power);
+              then:
+              - lvgl.widget.show: confirm_power_on
+              else:
+              - lvgl.widget.show: confirm_power_off
+          else:
+          - script.execute: save_settings
+      else:
+      - lambda: !lambda |-
+          id(settings_status) = "Ni sprememb ali ni podatkov iz HA.";
+      - script.execute: refresh_ui
+- id: fetch_weather
+  mode: single
+  then:
+  - if:
+      condition:
+        lambda: !lambda |-
+          return id(panel_api).is_connected_with_state_subscription() && (id(weather_last_try) == 0 || millis() - id(weather_last_try) >= 60000UL);
+      then:
+      - lambda: !lambda |-
+          id(weather_last_try) = millis();
+          id(weather_status) = "Pridobivam napoved ...";
+      - homeassistant.action:
+          action: weather.get_forecasts
+          data:
+            entity_id: ${weather_entity}
+            type: daily
+          capture_response: true
+          on_success:
+          - lambda: !lambda |2
+
+              JsonArrayConst forecast = response["response"]["${weather_entity}"]["forecast"].as<JsonArrayConst>();
+              if (forecast.isNull() || forecast.size() == 0) {
+                id(weather_status) = "Ponudnik ne vraca dnevne napovedi.";
+                id(weather_forecast).fill("--");
+                return;
+              }
+              auto condition = [](std::string s) -> std::string {
+                if (s == "sunny") return "Soncno";
+                if (s == "cloudy") return "Oblacno";
+                if (s == "partlycloudy") return "Delno oblacno";
+                if (s == "rainy") return "Dez";
+                if (s == "pouring") return "Mocan dez";
+                if (s == "snowy") return "Sneg";
+                if (s == "snowy-rainy") return "Dez in sneg";
+                if (s == "fog") return "Megla";
+                if (s == "lightning" || s == "lightning-rainy") return "Nevihte";
+                if (s == "windy" || s == "windy-variant") return "Vetrovno";
+                if (s == "hail") return "Toca";
+                if (s == "clear-night") return "Jasno";
+                return s;
+              };
+              for (size_t i = 0; i < 3; ++i) {
+                if (i >= forecast.size()) { id(weather_forecast)[i] = "Ni napovedi"; continue; }
+                JsonObjectConst day = forecast[i];
+                std::string date = day["datetime"].as<std::string>();
+                if (date.size() >= 10) date = date.substr(8,2) + "." + date.substr(5,2) + ".";
+                std::string line = date + "\n" + condition(day["condition"].as<std::string>());
+                std::string unit = id(weather_temperature_unit).state;
+                if (unit == "unknown" || unit == "unavailable") unit.clear();
+                if (!day["temperature"].isNull()) line += str_sprintf("\nMax %.0f ", day["temperature"].as<float>()) + unit;
+                if (!day["templow"].isNull()) line += str_sprintf("\nMin %.0f ", day["templow"].as<float>()) + unit;
+                if (!day["precipitation_probability"].isNull()) line += str_sprintf("\nPadavine %.0f %%", day["precipitation_probability"].as<float>());
+                id(weather_forecast)[i] = line;
+              }
+              id(weather_last_success) = millis();
+              id(weather_status) = "Dnevna napoved prek HA. Osvezitev na 10 min.";
+          - script.execute: refresh_ui
+          on_error:
+          - lambda: !lambda |-
+              id(weather_status) = "Napoved ni dosegljiva. Preveri weather_entity in dovoljenje HA.";
+              id(weather_forecast).fill("--");
+          - script.execute: refresh_ui
+- id: edit_mode_switch
+  mode: single
+  parameters:
+    index: int
+  then:
+  - if:
+      condition:
+        lambda: !lambda |-
+          return id(panel_api).is_connected_with_state_subscription() && id(settings_active) && !id(save_busy);
+      then:
+      - lambda: !lambda |2
+
+          bool *drafts[] = {&id(draft_dhw_mode), &id(draft_gretje), &id(draft_hlajenje), &id(draft_nocno)};
+          bool *dirty[] = {&id(dirty_dhw_mode), &id(dirty_gretje), &id(dirty_hlajenje), &id(dirty_nocno)};
+          const bool bases[] = {id(base_dhw_mode), id(base_gretje), id(base_hlajenje), id(base_nocno)};
+          const bool ready[] = {
+          id(known_dhw_mode) && (id(dhw_mode_state).state == "on" || id(dhw_mode_state).state == "off"),
+          id(known_gretje) && (id(gretje_state).state == "on" || id(gretje_state).state == "off"),
+          id(known_hlajenje) && (id(hlajenje_state).state == "on" || id(hlajenje_state).state == "off"),
+          id(known_nocno) && (id(nocno_state).state == "on" || id(nocno_state).state == "off")};
+          if (index < 0 || index >= 4 || !ready[index]) return;
+          if ((index == 1 || index == 2) && (!ready[1] || !ready[2])) return;
+          *drafts[index] = !*drafts[index];
+          if (index == 1 && *drafts[index]) *drafts[2] = false;
+          if (index == 2 && *drafts[index]) *drafts[1] = false;
+          for (int i = 0; i < 4; ++i) *dirty[i] = (*drafts[i] != bases[i]);
+          id(settings_status) = (id(dirty_heating) || id(dirty_dhw) || id(dirty_cooling) || (id(dirty_dhw_mode) || id(dirty_gretje) || id(dirty_hlajenje) || id(dirty_nocno)) || id(dirty_power)) ? "Neshranjene spremembe" : "";
+      - script.execute: refresh_ui
+- id: request_turbo
+  mode: single
+  then:
+  - if:
+      condition:
+        lambda: !lambda |-
+          return id(panel_api).is_connected_with_state_subscription() && (id(turbo_state).state == "on" || id(turbo_state).state == "off") && !id(turbo_busy) && !id(save_busy);
+      then:
+      - lambda: !lambda |-
+          id(turbo_target) = id(turbo_state).state == "off";
+      - if:
+          condition:
+            lambda: !lambda |-
+              return id(turbo_target);
+          then:
+          - lvgl.widget.show: turbo_on_dialog
+          else:
+          - lvgl.widget.show: turbo_off_dialog
+- id: apply_turbo
+  mode: single
+  then:
+  - if:
+      condition:
+        lambda: !lambda |-
+          return id(panel_api).is_connected_with_state_subscription() && (id(turbo_state).state == "on" || id(turbo_state).state == "off") && !id(turbo_busy) && !id(save_busy);
+      then:
+      - lambda: !lambda |-
+          id(turbo_busy) = true;
+      - script.execute: refresh_ui
+      - if:
+          condition:
+            lambda: !lambda |-
+              return !(id(turbo_state).state == (id(turbo_target) ? "on" : "off"));
+          then:
+          - if:
+              condition:
+                lambda: !lambda |-
+                  return id(turbo_target);
+              then:
+              - homeassistant.action:
+                  action: switch.turn_on
+                  data:
+                    entity_id: ${turbo_entity}
+                  on_error:
+                  - lambda: !lambda |-
+                      id(turbo_busy) = false;
+                  - lvgl.widget.show: turbo_error_dialog
+                  - script.execute: refresh_ui
+              else:
+              - homeassistant.action:
+                  action: switch.turn_off
+                  data:
+                    entity_id: ${turbo_entity}
+                  on_error:
+                  - lambda: !lambda |-
+                      id(turbo_busy) = false;
+                  - lvgl.widget.show: turbo_error_dialog
+                  - script.execute: refresh_ui
+      - wait_until:
+          condition:
+            lambda: !lambda |-
+              return !id(turbo_busy) || !(id(panel_api).is_connected_with_state_subscription()) || (id(turbo_state).state == (id(turbo_target) ? "on" : "off"));
+          timeout: 15s
+      - if:
+          condition:
+            lambda: !lambda |-
+              return id(turbo_busy) && (!(id(panel_api).is_connected_with_state_subscription()) || !(id(turbo_state).state == (id(turbo_target) ? "on" : "off")));
+          then:
+          - lvgl.widget.show: turbo_error_dialog
+      - lambda: !lambda |-
+          id(turbo_busy) = false;
+      - script.execute: refresh_ui
+      else:
+      - lvgl.widget.show: turbo_error_dialog
+lvgl:
+  id: panel_ui
+  displays:
+  - lcd
+  touchscreens:
+  - touchscreen_id: touch
+  default_font: montserrat_20
+  buffer_size: 25%
+  theme:
+    label:
+      text_color: 15857145
+    button:
+      radius: 10
+      bg_color: 3359061
+      text_color: 16777215
+  on_boot:
+  - script.execute: init_temperature_chart
+  msgboxes:
+  - id: confirm_power_on
+    title:
+      text: Potrditev SAVE in vklopa NL
+      text_color: 15857145
+    body:
+      text: Shranim spremembe in vklopim Nulite?
+      text_color: 15857145
+    bg_color: 1976635
+    width: 460
+    close_button: true
+    buttons:
+    - id: cancel_on
+      text: PREKLICI
+      height: 58
+      on_click:
+      - lvgl.widget.hide: confirm_power_on
+    - id: confirm_on_button
+      text: POTRDI SAVE
+      height: 58
+      bg_color: 1467700
+      on_click:
+      - lvgl.widget.hide: confirm_power_on
+      - script.execute: save_settings
+  - id: confirm_power_off
+    title:
+      text: Potrditev SAVE in izklopa NL
+      text_color: 15857145
+    body:
+      text: Shranim spremembe in izklopim Nulite?
+      text_color: 15857145
+    bg_color: 1976635
+    width: 460
+    close_button: true
+    buttons:
+    - id: cancel_off
+      text: PREKLICI
+      height: 58
+      on_click:
+      - lvgl.widget.hide: confirm_power_off
+    - id: confirm_off_button
+      text: POTRDI SAVE
+      height: 58
+      bg_color: 10033947
+      on_click:
+      - lvgl.widget.hide: confirm_power_off
+      - script.execute: save_settings
+  - id: turbo_on_dialog
+    title:
+      text: TURBO - VKLOP
+      text_color: 15857145
+    body:
+      text: Vklopim TURBO?
+      text_color: 15857145
+    bg_color: 1976635
+    width: 430
+    close_button: true
+    buttons:
+    - id: turbo_on_dialog_cancel
+      text: OPUSTI
+      height: 58
+      on_click:
+      - lvgl.widget.hide: turbo_on_dialog
+    - id: turbo_confirm_on
+      text: POTRDI
+      height: 58
+      bg_color: 12094480
+      on_click:
+      - lvgl.widget.hide: turbo_on_dialog
+      - script.execute: apply_turbo
+  - id: turbo_off_dialog
+    title:
+      text: TURBO - IZKLOP
+      text_color: 15857145
+    body:
+      text: Izklopim TURBO?
+      text_color: 15857145
+    bg_color: 1976635
+    width: 430
+    close_button: true
+    buttons:
+    - id: turbo_off_dialog_cancel
+      text: OPUSTI
+      height: 58
+      on_click:
+      - lvgl.widget.hide: turbo_off_dialog
+    - id: turbo_confirm_off
+      text: POTRDI
+      height: 58
+      bg_color: 12094480
+      on_click:
+      - lvgl.widget.hide: turbo_off_dialog
+      - script.execute: apply_turbo
+  - id: turbo_error_dialog
+    title:
+      text: TURBO - ni potrjeno
+      text_color: 15857145
+    body:
+      text: Ukaz ni potrjen. Preveri povezavo in stanje TURBO v HA.
+      text_color: 15857145
+    bg_color: 1976635
+    width: 460
+    close_button: true
+    buttons:
+    - text: ZAPRI
+      height: 54
+      on_click:
+      - lvgl.widget.hide: turbo_error_dialog
+  pages:
+  - id: home_page
+    bg_color: 1054759
+    pad_all: 0
+    scrollable: false
+    widgets:
+    - label:
+        text: NULITE
+        text_font: montserrat_32
+        x: 20
+        y: 12
+        gesture_bubble: true
+        scrollable: false
+    - label:
+        text: Cakam Home Assistant
+        text_font: montserrat_16
+        x: 225
+        y: 23
+        id: connection_label
+        width: 405
+        gesture_bubble: true
+        scrollable: false
+    - button:
+        id: to_relays
+        x: 644
+        y: 10
+        width: 136
+        height: 46
+        on_click:
+        - lvgl.page.show: relay_page
+        widgets:
+        - label:
+            text: STANJA >
+            text_font: montserrat_18
+            align: CENTER
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
+        scrollable: false
+    - obj:
+        id: hpout_card
+        x: 20
+        y: 70
+        width: 232
+        height: 92
+        bg_color: 1976635
+        border_width: 0
+        pad_all: 0
+        radius: 12
+        scrollbar_mode: 'OFF'
+        scrollable: false
+        widgets:
+        - label:
+            text: HP OUT
+            x: 70
+            y: 11
+            text_font: montserrat_16
+            text_color: 3718648
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: 󰔏
+            x: 10
+            y: 19
+            text_font: mdi_48
+            text_color: 3718648
+            width: 52
+            height: 54
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: -- °C
+            x: 70
+            y: 36
+            text_font: montserrat_28
+            id: hpout_label
+            text_color: 3718648
+            width: 154
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
+    - obj:
+        id: dhw_card
+        x: 284
+        y: 70
+        width: 232
+        height: 92
+        bg_color: 1976635
+        border_width: 0
+        pad_all: 0
+        radius: 12
+        scrollbar_mode: 'OFF'
+        scrollable: false
+        widgets:
+        - label:
+            text: DHW
+            x: 70
+            y: 11
+            text_font: montserrat_16
+            text_color: 16486972
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: 󰖌
+            x: 10
+            y: 19
+            text_font: mdi_48
+            text_color: 16486972
+            width: 52
+            height: 54
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: -- °C
+            x: 70
+            y: 36
+            text_font: montserrat_28
+            id: dhw_label
+            text_color: 16486972
+            width: 154
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
+    - obj:
+        id: tg_card
+        x: 548
+        y: 70
+        width: 232
+        height: 92
+        bg_color: 1976635
+        border_width: 0
+        pad_all: 0
+        radius: 12
+        scrollbar_mode: 'OFF'
+        scrollable: false
+        widgets:
+        - label:
+            text: TG
+            x: 70
+            y: 11
+            text_font: montserrat_16
+            text_color: 16281969
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: 󰈸
+            x: 10
+            y: 19
+            text_font: mdi_48
+            text_color: 16281969
+            width: 52
+            height: 54
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: -- °C
+            x: 70
+            y: 36
+            text_font: montserrat_28
+            id: tg_label
+            text_color: 16281969
+            width: 154
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
+    - obj:
+        id: graph_host
+        x: 20
+        y: 184
+        width: 510
+        height: 270
+        bg_color: 1976635
+        border_width: 0
+        pad_all: 0
+        radius: 12
+        scrollbar_mode: 'OFF'
+        scrollable: false
+        widgets:
+        - label:
+            text: Temperature - zadnja ura
+            text_font: montserrat_16
+            x: 42
+            y: 9
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: °C
+            text_font: montserrat_14
+            x: 6
+            y: 11
+            text_color: 9741240
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: '100'
+            text_font: montserrat_14
+            x: 3
+            y: 28
+            id: graph_y_max
+            width: 34
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: '50'
+            text_font: montserrat_14
+            x: 3
+            y: 128
+            id: graph_y_mid
+            width: 34
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: '0'
+            text_font: montserrat_14
+            x: 3
+            y: 227
+            id: graph_y_min
+            width: 34
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: -60 min
+            text_font: montserrat_14
+            x: 42
+            y: 246
+            text_color: 9741240
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: -30 min
+            text_font: montserrat_14
+            x: 238
+            y: 246
+            text_color: 9741240
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: zdaj
+            text_font: montserrat_14
+            x: 457
+            y: 246
+            text_color: 9741240
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
+    - obj:
+        id: settings_card
+        x: 548
+        y: 184
+        width: 232
+        height: 270
+        pad_all: 0
+        border_width: 0
+        bg_color: 1976635
+        radius: 12
+        scrollable: false
+        gesture_bubble: true
+        widgets:
+        - button:
+            id: home_settings_button
+            x: 14
+            y: 8
+            width: 204
+            height: 32
+            pad_all: 0
+            border_width: 0
+            bg_color: 1976635
+            radius: 10
+            scrollable: false
+            gesture_bubble: true
+            on_click:
+            - script.execute: open_settings
+            widgets:
+            - label:
+                text: NULITE   >
+                x: 0
+                y: 5
+                text_font: montserrat_18
+                scrollable: false
+                gesture_bubble: true
+                width: 204
+                text_align: CENTER
+        - button:
+            id: home_power_strip
+            x: 14
+            y: 48
+            width: 96
+            height: 96
+            pad_all: 0
+            border_width: 0
+            bg_color: 3359061
+            radius: 10
+            scrollable: false
+            gesture_bubble: true
+            on_click:
+            - script.execute: open_settings
+            widgets:
+            - label:
+                text: 󰐥
+                x: 22
+                y: 6
+                text_font: mdi_48
+                scrollable: false
+                gesture_bubble: true
+                id: home_power_icon
+                width: 52
+                height: 54
+            - label:
+                text: --
+                x: 4
+                y: 68
+                text_font: montserrat_14
+                scrollable: false
+                gesture_bubble: true
+                id: home_nl_power
+                width: 88
+                text_align: CENTER
+        - button:
+            id: turbo_button
+            x: 122
+            y: 48
+            width: 96
+            height: 96
+            pad_all: 0
+            border_width: 0
+            bg_color: 3359061
+            radius: 10
+            scrollable: false
+            gesture_bubble: true
+            on_click:
+            - script.execute: request_turbo
+            widgets:
+            - label:
+                text: TURBO
+                x: 0
+                y: 23
+                text_font: montserrat_18
+                scrollable: false
+                gesture_bubble: true
+                id: turbo_title
+                width: 96
+                text_align: CENTER
+            - label:
+                text: --
+                x: 0
+                y: 66
+                text_font: montserrat_14
+                scrollable: false
+                gesture_bubble: true
+                id: turbo_label
+                width: 96
+                text_align: CENTER
+        - label:
+            text: DELOVANJE
+            x: 14
+            y: 157
+            text_font: montserrat_12
+            scrollable: false
+            gesture_bubble: true
+            text_color: 9741240
+        - label:
+            text: --
+            x: 14
+            y: 175
+            text_font: montserrat_14
+            scrollable: false
+            gesture_bubble: true
+            id: home_current_mode
+            width: 204
+            height: 34
+            long_mode: WRAP
+        - label:
+            text: NASTAVLJEN REZIM
+            x: 14
+            y: 214
+            text_font: montserrat_12
+            scrollable: false
+            gesture_bubble: true
+            text_color: 9741240
+        - label:
+            text: --
+            x: 14
+            y: 232
+            text_font: montserrat_14
+            scrollable: false
+            gesture_bubble: true
+            id: home_requested_mode
+            width: 204
+            height: 34
+            long_mode: WRAP
+    on_swipe_left:
+    - lambda: !lambda |-
+        lv_indev_wait_release(lv_indev_active());
+    - lvgl.page.show:
+        id: relay_page
+        animation: MOVE_LEFT
+        time: 200ms
+    on_swipe_right:
+    - lambda: !lambda |-
+        lv_indev_wait_release(lv_indev_active());
+    - lvgl.page.show:
+        id: weather_page
+        animation: MOVE_RIGHT
+        time: 200ms
+    gesture_bubble: false
+  - id: settings_page
+    bg_color: 1054759
+    pad_all: 0
+    scrollable: false
+    widgets:
+    - label:
+        text: NASTAVITVE
+        x: 20
+        y: 17
+        text_font: montserrat_24
+        gesture_bubble: true
+        scrollable: false
+    - button:
+        id: settings_power_button
+        x: 548
+        y: 10
+        width: 232
+        height: 46
+        pad_all: 0
+        border_width: 0
+        on_click:
+        - script.execute: edit_power
+        widgets:
+        - label:
+            text: 󰐥
+            x: 10
+            y: 8
+            text_font: mdi_30
+            id: settings_power_icon
+            text_color: 9741240
+            width: 32
+            height: 34
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: 'TC: NI PODATKA'
+            x: 46
+            y: 13
+            text_font: montserrat_16
+            id: settings_power_label
+            width: 178
+            gesture_bubble: true
+            scrollable: false
+        bg_color: 3359061
+        gesture_bubble: true
+        scrollable: false
+    - label:
+        text: 'Nacin: --'
+        x: 20
+        y: 73
+        text_font: montserrat_16
+        id: settings_mode_label
+        width: 760
+        gesture_bubble: true
+        scrollable: false
+    - label:
+        text: REZIMI - VKLOP / IZKLOP
+        x: 20
+        y: 104
+        text_font: montserrat_14
+        text_color: 9741240
+        gesture_bubble: true
+        scrollable: false
+    - label:
+        text: CILJNE TEMPERATURE
+        x: 456
+        y: 104
+        text_font: montserrat_14
+        text_color: 9741240
+        gesture_bubble: true
+        scrollable: false
+    - obj:
+        id: heating_settings_card
+        x: 456
+        y: 128
+        width: 324
+        height: 88
+        bg_color: 1976635
+        border_width: 0
+        pad_all: 0
+        radius: 12
+        scrollable: false
+        widgets:
+        - label:
+            text: 󰔏
+            x: 10
+            y: 5
+            text_font: mdi_30
+            text_color: 3718648
+            width: 32
+            height: 34
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: OGREVANJE
+            x: 48
+            y: 8
+            text_font: montserrat_14
+            text_color: 3718648
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: 10-55 °C
+            x: 218
+            y: 9
+            text_font: montserrat_12
+            id: heating_range_label
+            width: 96
+            text_align: RIGHT
+            text_color: 9741240
+            gesture_bubble: true
+            scrollable: false
+        - button:
+            id: heating_minus
+            x: 14
+            y: 37
+            width: 52
+            height: 42
+            pad_all: 0
+            border_width: 0
+            on_click:
+            - script.execute:
+                id: edit_heating
+                delta: -1.0
+            widgets:
+            - label:
+                text: '-'
+                align: CENTER
+                text_font: montserrat_28
+                gesture_bubble: true
+                scrollable: false
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: -- °C
+            x: 78
+            y: 41
+            text_font: montserrat_28
+            id: heating_target_label
+            width: 168
+            text_align: CENTER
+            gesture_bubble: true
+            scrollable: false
+        - button:
+            id: heating_plus
+            x: 258
+            y: 37
+            width: 52
+            height: 42
+            pad_all: 0
+            border_width: 0
+            on_click:
+            - script.execute:
+                id: edit_heating
+                delta: 1.0
+            widgets:
+            - label:
+                text: +
+                align: CENTER
+                text_font: montserrat_28
+                gesture_bubble: true
+                scrollable: false
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
+    - obj:
+        id: dhw_settings_card
+        x: 456
+        y: 224
+        width: 324
+        height: 88
+        bg_color: 1976635
+        border_width: 0
+        pad_all: 0
+        radius: 12
+        scrollable: false
+        widgets:
+        - label:
+            text: 󰖌
+            x: 10
+            y: 5
+            text_font: mdi_30
+            text_color: 16486972
+            width: 32
+            height: 34
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: SANITARNA VODA
+            x: 48
+            y: 8
+            text_font: montserrat_14
+            text_color: 16486972
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: 10-60 °C
+            x: 218
+            y: 9
+            text_font: montserrat_12
+            id: dhw_range_label
+            width: 96
+            text_align: RIGHT
+            text_color: 9741240
+            gesture_bubble: true
+            scrollable: false
+        - button:
+            id: dhw_minus
+            x: 14
+            y: 37
+            width: 52
+            height: 42
+            pad_all: 0
+            border_width: 0
+            on_click:
+            - script.execute:
+                id: edit_dhw
+                delta: -1.0
+            widgets:
+            - label:
+                text: '-'
+                align: CENTER
+                text_font: montserrat_28
+                gesture_bubble: true
+                scrollable: false
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: -- °C
+            x: 78
+            y: 41
+            text_font: montserrat_28
+            id: dhw_target_label
+            width: 168
+            text_align: CENTER
+            gesture_bubble: true
+            scrollable: false
+        - button:
+            id: dhw_plus
+            x: 258
+            y: 37
+            width: 52
+            height: 42
+            pad_all: 0
+            border_width: 0
+            on_click:
+            - script.execute:
+                id: edit_dhw
+                delta: 1.0
+            widgets:
+            - label:
+                text: +
+                align: CENTER
+                text_font: montserrat_28
+                gesture_bubble: true
+                scrollable: false
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
+    - obj:
+        id: cooling_settings_card
+        x: 456
+        y: 320
+        width: 324
+        height: 88
+        bg_color: 1976635
+        border_width: 0
+        pad_all: 0
+        radius: 12
+        scrollable: false
+        widgets:
+        - label:
+            text: 󰜗
+            x: 10
+            y: 5
+            text_font: mdi_30
+            text_color: 10859772
+            width: 32
+            height: 34
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: HLAJENJE
+            x: 48
+            y: 8
+            text_font: montserrat_14
+            text_color: 10859772
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: 10-25 °C
+            x: 218
+            y: 9
+            text_font: montserrat_12
+            id: cooling_range_label
+            width: 96
+            text_align: RIGHT
+            text_color: 9741240
+            gesture_bubble: true
+            scrollable: false
+        - button:
+            id: cooling_minus
+            x: 14
+            y: 37
+            width: 52
+            height: 42
+            pad_all: 0
+            border_width: 0
+            on_click:
+            - script.execute:
+                id: edit_cooling
+                delta: -1.0
+            widgets:
+            - label:
+                text: '-'
+                align: CENTER
+                text_font: montserrat_28
+                gesture_bubble: true
+                scrollable: false
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: -- °C
+            x: 78
+            y: 41
+            text_font: montserrat_28
+            id: cooling_target_label
+            width: 168
+            text_align: CENTER
+            gesture_bubble: true
+            scrollable: false
+        - button:
+            id: cooling_plus
+            x: 258
+            y: 37
+            width: 52
+            height: 42
+            pad_all: 0
+            border_width: 0
+            on_click:
+            - script.execute:
+                id: edit_cooling
+                delta: 1.0
+            widgets:
+            - label:
+                text: +
+                align: CENTER
+                text_font: montserrat_28
+                gesture_bubble: true
+                scrollable: false
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
+    - label:
+        text: ''
+        x: 20
+        y: 420
+        text_font: montserrat_14
+        id: settings_command_status
+        width: 496
+        height: 48
+        text_color: 13358561
+        gesture_bubble: true
+        scrollable: false
+    - button:
+        id: save_button
+        x: 536
+        y: 418
+        width: 116
+        height: 46
+        pad_all: 0
+        border_width: 0
+        on_click:
+        - script.execute: request_save
+        widgets:
+        - label:
+            text: SAVE
+            align: CENTER
+            text_font: montserrat_18
+            gesture_bubble: true
+            scrollable: false
+        bg_color: 1467700
+        gesture_bubble: true
+        scrollable: false
+    - button:
+        id: exit_button
+        x: 664
+        y: 418
+        width: 116
+        height: 46
+        pad_all: 0
+        border_width: 0
+        on_click:
+        - script.execute: exit_settings
+        widgets:
+        - label:
+            text: EXIT
+            align: CENTER
+            text_font: montserrat_18
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
+        scrollable: false
+    - button:
+        id: dhw_mode_button
+        x: 20
+        y: 128
+        width: 202
+        height: 120
+        pad_all: 0
+        border_width: 0
+        bg_color: 3359061
+        radius: 10
+        scrollable: false
+        gesture_bubble: true
+        on_click:
+        - script.execute:
+            id: edit_mode_switch
+            index: 0
+        widgets:
+        - label:
+            text: DHW
+            x: 0
+            y: 27
+            text_font: montserrat_20
+            scrollable: false
+            gesture_bubble: true
+            id: dhw_mode_title
+            width: 202
+            text_align: CENTER
+        - label:
+            text: --
+            x: 0
+            y: 78
+            text_font: montserrat_18
+            scrollable: false
+            gesture_bubble: true
+            id: dhw_mode_label
+            width: 202
+            text_align: CENTER
+    - button:
+        id: gretje_button
+        x: 236
+        y: 128
+        width: 202
+        height: 120
+        pad_all: 0
+        border_width: 0
+        bg_color: 3359061
+        radius: 10
+        scrollable: false
+        gesture_bubble: true
+        on_click:
+        - script.execute:
+            id: edit_mode_switch
+            index: 1
+        widgets:
+        - label:
+            text: GRETJE
+            x: 0
+            y: 27
+            text_font: montserrat_20
+            scrollable: false
+            gesture_bubble: true
+            id: gretje_title
+            width: 202
+            text_align: CENTER
+        - label:
+            text: --
+            x: 0
+            y: 78
+            text_font: montserrat_18
+            scrollable: false
+            gesture_bubble: true
+            id: gretje_label
+            width: 202
+            text_align: CENTER
+    - button:
+        id: hlajenje_button
+        x: 20
+        y: 268
+        width: 202
+        height: 120
+        pad_all: 0
+        border_width: 0
+        bg_color: 3359061
+        radius: 10
+        scrollable: false
+        gesture_bubble: true
+        on_click:
+        - script.execute:
+            id: edit_mode_switch
+            index: 2
+        widgets:
+        - label:
+            text: HLAJENJE
+            x: 0
+            y: 27
+            text_font: montserrat_20
+            scrollable: false
+            gesture_bubble: true
+            id: hlajenje_title
+            width: 202
+            text_align: CENTER
+        - label:
+            text: --
+            x: 0
+            y: 78
+            text_font: montserrat_18
+            scrollable: false
+            gesture_bubble: true
+            id: hlajenje_label
+            width: 202
+            text_align: CENTER
+    - button:
+        id: nocno_button
+        x: 236
+        y: 268
+        width: 202
+        height: 120
+        pad_all: 0
+        border_width: 0
+        bg_color: 3359061
+        radius: 10
+        scrollable: false
+        gesture_bubble: true
+        on_click:
+        - script.execute:
+            id: edit_mode_switch
+            index: 3
+        widgets:
+        - label:
+            text: NOCNO
+            x: 0
+            y: 27
+            text_font: montserrat_20
+            scrollable: false
+            gesture_bubble: true
+            id: nocno_title
+            width: 202
+            text_align: CENTER
+        - label:
+            text: --
+            x: 0
+            y: 78
+            text_font: montserrat_18
+            scrollable: false
+            gesture_bubble: true
+            id: nocno_label
+            width: 202
+            text_align: CENTER
+    gesture_bubble: false
+  - id: relay_page
+    bg_color: 1054759
+    pad_all: 0
+    scrollable: false
+    widgets:
+    - label:
+        text: VENTILI IN RELEJI
+        text_font: montserrat_24
+        x: 20
+        y: 17
+        gesture_bubble: true
+        scrollable: false
+    - button:
+        id: to_home
+        x: 644
+        y: 10
+        width: 136
+        height: 46
+        on_click:
+        - lvgl.page.show: home_page
+        widgets:
+        - label:
+            text: < OSNOVNO
+            text_font: montserrat_18
+            align: CENTER
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
+        scrollable: false
+    - obj:
+        id: relay1_card
+        x: 20
+        y: 72
+        width: 370
+        height: 75
+        bg_color: 1976635
+        border_width: 0
+        pad_all: 0
+        radius: 12
+        scrollbar_mode: 'OFF'
+        scrollable: false
+        widgets:
+        - label:
+            text: R1  Crpalka GEO
+            text_font: montserrat_16
+            x: 14
+            y: 8
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: NI PODATKA
+            text_font: montserrat_20
+            x: 14
+            y: 34
+            id: relay1_label
+            text_color: 16498468
+            gesture_bubble: true
+            scrollable: false
+        - obj:
+            id: relay1_indicator
+            x: 334
+            y: 28
+            width: 18
+            height: 18
+            radius: 9
+            bg_color: 16498468
+            border_width: 0
+            pad_all: 0
+            clickable: false
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
+    - obj:
+        id: relay2_card
+        x: 410
+        y: 72
+        width: 370
+        height: 75
+        bg_color: 1976635
+        border_width: 0
+        pad_all: 0
+        radius: 12
+        scrollbar_mode: 'OFF'
+        scrollable: false
+        widgets:
+        - label:
+            text: R2  Crpalka AC
+            text_font: montserrat_16
+            x: 14
+            y: 8
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: NI PODATKA
+            text_font: montserrat_20
+            x: 14
+            y: 34
+            id: relay2_label
+            text_color: 16498468
+            gesture_bubble: true
+            scrollable: false
+        - obj:
+            id: relay2_indicator
+            x: 334
+            y: 28
+            width: 18
+            height: 18
+            radius: 9
+            bg_color: 16498468
+            border_width: 0
+            pad_all: 0
+            clickable: false
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
+    - obj:
+        id: relay3_card
+        x: 20
+        y: 155
+        width: 370
+        height: 75
+        bg_color: 1976635
+        border_width: 0
+        pad_all: 0
+        radius: 12
+        scrollbar_mode: 'OFF'
+        scrollable: false
+        widgets:
+        - label:
+            text: R3  Rezerva
+            text_font: montserrat_16
+            x: 14
+            y: 8
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: NI PODATKA
+            text_font: montserrat_20
+            x: 14
+            y: 34
+            id: relay3_label
+            text_color: 16498468
+            gesture_bubble: true
+            scrollable: false
+        - obj:
+            id: relay3_indicator
+            x: 334
+            y: 28
+            width: 18
+            height: 18
+            radius: 9
+            bg_color: 16498468
+            border_width: 0
+            pad_all: 0
+            clickable: false
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
+    - obj:
+        id: relay4_card
+        x: 410
+        y: 155
+        width: 370
+        height: 75
+        bg_color: 1976635
+        border_width: 0
+        pad_all: 0
+        radius: 12
+        scrollbar_mode: 'OFF'
+        scrollable: false
+        widgets:
+        - label:
+            text: R4  Rezerva
+            text_font: montserrat_16
+            x: 14
+            y: 8
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: NI PODATKA
+            text_font: montserrat_20
+            x: 14
+            y: 34
+            id: relay4_label
+            text_color: 16498468
+            gesture_bubble: true
+            scrollable: false
+        - obj:
+            id: relay4_indicator
+            x: 334
+            y: 28
+            width: 18
+            height: 18
+            radius: 9
+            bg_color: 16498468
+            border_width: 0
+            pad_all: 0
+            clickable: false
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
+    - obj:
+        id: relay5_card
+        x: 20
+        y: 238
+        width: 370
+        height: 75
+        bg_color: 1976635
+        border_width: 0
+        pad_all: 0
+        radius: 12
+        scrollbar_mode: 'OFF'
+        scrollable: false
+        widgets:
+        - label:
+            text: R5  Ventil DHW
+            text_font: montserrat_16
+            x: 14
+            y: 8
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: NI PODATKA
+            text_font: montserrat_20
+            x: 14
+            y: 34
+            id: relay5_label
+            text_color: 16498468
+            gesture_bubble: true
+            scrollable: false
+        - obj:
+            id: relay5_indicator
+            x: 334
+            y: 28
+            width: 18
+            height: 18
+            radius: 9
+            bg_color: 16498468
+            border_width: 0
+            pad_all: 0
+            clickable: false
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
+    - obj:
+        id: relay6_card
+        x: 410
+        y: 238
+        width: 370
+        height: 75
+        bg_color: 1976635
+        border_width: 0
+        pad_all: 0
+        radius: 12
+        scrollbar_mode: 'OFF'
+        scrollable: false
+        widgets:
+        - label:
+            text: R6  Ventil radiatorji
+            text_font: montserrat_16
+            x: 14
+            y: 8
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: NI PODATKA
+            text_font: montserrat_20
+            x: 14
+            y: 34
+            id: relay6_label
+            text_color: 16498468
+            gesture_bubble: true
+            scrollable: false
+        - obj:
+            id: relay6_indicator
+            x: 334
+            y: 28
+            width: 18
+            height: 18
+            radius: 9
+            bg_color: 16498468
+            border_width: 0
+            pad_all: 0
+            clickable: false
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
+    - obj:
+        id: relay7_card
+        x: 20
+        y: 321
+        width: 370
+        height: 75
+        bg_color: 1976635
+        border_width: 0
+        pad_all: 0
+        radius: 12
+        scrollbar_mode: 'OFF'
+        scrollable: false
+        widgets:
+        - label:
+            text: R7  Ventil konvektorji
+            text_font: montserrat_16
+            x: 14
+            y: 8
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: NI PODATKA
+            text_font: montserrat_20
+            x: 14
+            y: 34
+            id: relay7_label
+            text_color: 16498468
+            gesture_bubble: true
+            scrollable: false
+        - obj:
+            id: relay7_indicator
+            x: 334
+            y: 28
+            width: 18
+            height: 18
+            radius: 9
+            bg_color: 16498468
+            border_width: 0
+            pad_all: 0
+            clickable: false
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
+    - obj:
+        id: relay8_card
+        x: 410
+        y: 321
+        width: 370
+        height: 75
+        bg_color: 1976635
+        border_width: 0
+        pad_all: 0
+        radius: 12
+        scrollbar_mode: 'OFF'
+        scrollable: false
+        widgets:
+        - label:
+            text: R8  Ventil HP/TG
+            text_font: montserrat_16
+            x: 14
+            y: 8
+            gesture_bubble: true
+            scrollable: false
+        - label:
+            text: NI PODATKA
+            text_font: montserrat_20
+            x: 14
+            y: 34
+            id: relay8_label
+            text_color: 16498468
+            gesture_bubble: true
+            scrollable: false
+        - obj:
+            id: relay8_indicator
+            x: 334
+            y: 28
+            width: 18
+            height: 18
+            radius: 9
+            bg_color: 16498468
+            border_width: 0
+            pad_all: 0
+            clickable: false
+            gesture_bubble: true
+            scrollable: false
+        gesture_bubble: true
+    - label:
+        text: Cakam Home Assistant
+        text_font: montserrat_16
+        x: 20
+        y: 440
+        id: relay_connection_label
+        width: 760
+        gesture_bubble: true
+        scrollable: false
+    on_swipe_left:
+    - lambda: !lambda |-
+        lv_indev_wait_release(lv_indev_active());
+    - lvgl.page.show:
+        id: diagnostic_page
+        animation: MOVE_LEFT
+        time: 200ms
+    on_swipe_right:
+    - lambda: !lambda |-
+        lv_indev_wait_release(lv_indev_active());
+    - lvgl.page.show:
+        id: home_page
+        animation: MOVE_RIGHT
+        time: 200ms
+    gesture_bubble: false
+  - id: diagnostic_page
+    bg_color: 1054759
+    pad_all: 0
+    scrollable: false
+    gesture_bubble: false
+    widgets:
+    - label:
+        text: NULITE - STANJE IN NAPAKE
+        x: 20
+        y: 16
+        text_font: montserrat_24
+        gesture_bubble: true
+        scrollable: false
+    - button:
+        id: diagnostic_page_home
+        x: 644
+        y: 10
+        width: 136
+        height: 44
+        pad_all: 0
+        border_width: 0
+        gesture_bubble: true
+        scrollable: false
+        on_click:
+        - lvgl.page.show: home_page
+        widgets:
+        - label:
+            text: OSNOVNO
+            align: CENTER
+            text_font: montserrat_16
+    - obj:
+        x: 20
+        y: 68
+        width: 760
+        height: 92
+        pad_all: 0
+        radius: 10
+        bg_color: 1976635
+        border_width: 0
+        scrollable: false
+        gesture_bubble: true
+        widgets:
+        - label:
+            text: TRENUTNA NAPAKA
+            x: 12
+            y: 7
+            text_font: montserrat_14
+            gesture_bubble: true
+            scrollable: false
+            text_color: 9741240
+        - label:
+            text: --
+            x: 12
+            y: 29
+            text_font: montserrat_20
+            gesture_bubble: true
+            scrollable: false
+            id: diag_error_label
+            width: 736
+            height: 58
+            long_mode: WRAP
+    - obj:
+        x: 20
+        y: 170
+        width: 370
+        height: 65
+        pad_all: 0
+        radius: 10
+        bg_color: 1976635
+        border_width: 0
+        scrollable: false
+        gesture_bubble: true
+        widgets:
+        - label:
+            text: GEO - pretocno stikalo (zun.)
+            x: 12
+            y: 7
+            text_font: montserrat_14
+            gesture_bubble: true
+            scrollable: false
+            text_color: 9741240
+        - label:
+            text: --
+            x: 12
+            y: 29
+            text_font: montserrat_18
+            gesture_bubble: true
+            scrollable: false
+            id: diag_geo_fs_label
+            width: 346
+            height: 31
+            long_mode: WRAP
+    - obj:
+        x: 410
+        y: 170
+        width: 370
+        height: 65
+        pad_all: 0
+        radius: 10
+        bg_color: 1976635
+        border_width: 0
+        scrollable: false
+        gesture_bubble: true
+        widgets:
+        - label:
+            text: AC - pretocno stikalo (not.)
+            x: 12
+            y: 7
+            text_font: montserrat_14
+            gesture_bubble: true
+            scrollable: false
+            text_color: 9741240
+        - label:
+            text: --
+            x: 12
+            y: 29
+            text_font: montserrat_18
+            gesture_bubble: true
+            scrollable: false
+            id: diag_ac_fs_label
+            width: 346
+            height: 31
+            long_mode: WRAP
+    - obj:
+        x: 20
+        y: 241
+        width: 370
+        height: 65
+        pad_all: 0
+        radius: 10
+        bg_color: 1976635
+        border_width: 0
+        scrollable: false
+        gesture_bubble: true
+        widgets:
+        - label:
+            text: Kompresor
+            x: 12
+            y: 7
+            text_font: montserrat_14
+            gesture_bubble: true
+            scrollable: false
+            text_color: 9741240
+        - label:
+            text: --
+            x: 12
+            y: 29
+            text_font: montserrat_18
+            gesture_bubble: true
+            scrollable: false
+            id: diag_frequency_label
+            width: 346
+            height: 31
+            long_mode: WRAP
+    - obj:
+        x: 410
+        y: 241
+        width: 370
+        height: 65
+        pad_all: 0
+        radius: 10
+        bg_color: 1976635
+        border_width: 0
+        scrollable: false
+        gesture_bubble: true
+        widgets:
+        - label:
+            text: GEO - vstop v TC
+            x: 12
+            y: 7
+            text_font: montserrat_14
+            gesture_bubble: true
+            scrollable: false
+            text_color: 9741240
+        - label:
+            text: --
+            x: 12
+            y: 29
+            text_font: montserrat_18
+            gesture_bubble: true
+            scrollable: false
+            id: diag_geo_temp_label
+            width: 346
+            height: 31
+            long_mode: WRAP
+    - obj:
+        x: 20
+        y: 312
+        width: 370
+        height: 65
+        pad_all: 0
+        radius: 10
+        bg_color: 1976635
+        border_width: 0
+        scrollable: false
+        gesture_bubble: true
+        widgets:
+        - label:
+            text: AC - vstop / izstop
+            x: 12
+            y: 7
+            text_font: montserrat_14
+            gesture_bubble: true
+            scrollable: false
+            text_color: 9741240
+        - label:
+            text: --
+            x: 12
+            y: 29
+            text_font: montserrat_18
+            gesture_bubble: true
+            scrollable: false
+            id: diag_ac_temp_label
+            width: 346
+            height: 31
+            long_mode: WRAP
+    - obj:
+        x: 410
+        y: 312
+        width: 370
+        height: 65
+        pad_all: 0
+        radius: 10
+        bg_color: 1976635
+        border_width: 0
+        scrollable: false
+        gesture_bubble: true
+        widgets:
+        - label:
+            text: Nacin obratovanja crpalk
+            x: 12
+            y: 7
+            text_font: montserrat_14
+            gesture_bubble: true
+            scrollable: false
+            text_color: 9741240
+        - label:
+            text: --
+            x: 12
+            y: 29
+            text_font: montserrat_18
+            gesture_bubble: true
+            scrollable: false
+            id: diag_pump_mode_label
+            width: 346
+            height: 31
+            long_mode: WRAP
+    - obj:
+        x: 20
+        y: 383
+        width: 370
+        height: 65
+        pad_all: 0
+        radius: 10
+        bg_color: 1976635
+        border_width: 0
+        scrollable: false
+        gesture_bubble: true
+        widgets:
+        - label:
+            text: GEO / AC - pretok NL
+            x: 12
+            y: 7
+            text_font: montserrat_14
+            gesture_bubble: true
+            scrollable: false
+            text_color: 9741240
+        - label:
+            text: --
+            x: 12
+            y: 29
+            text_font: montserrat_18
+            gesture_bubble: true
+            scrollable: false
+            id: diag_flow_label
+            width: 346
+            height: 31
+            long_mode: WRAP
+    - obj:
+        x: 410
+        y: 383
+        width: 370
+        height: 65
+        pad_all: 0
+        radius: 10
+        bg_color: 1976635
+        border_width: 0
+        scrollable: false
+        gesture_bubble: true
+        widgets:
+        - label:
+            text: Komunikacija RS485
+            x: 12
+            y: 7
+            text_font: montserrat_14
+            gesture_bubble: true
+            scrollable: false
+            text_color: 9741240
+        - label:
+            text: --
+            x: 12
+            y: 29
+            text_font: montserrat_18
+            gesture_bubble: true
+            scrollable: false
+            id: diag_rs485_label
+            width: 346
+            height: 31
+            long_mode: WRAP
+    on_swipe_left:
+    - lambda: !lambda |-
+        lv_indev_wait_release(lv_indev_active());
+    - lvgl.page.show:
+        id: weather_page
+        animation: MOVE_LEFT
+        time: 200ms
+    on_swipe_right:
+    - lambda: !lambda |-
+        lv_indev_wait_release(lv_indev_active());
+    - lvgl.page.show:
+        id: relay_page
+        animation: MOVE_RIGHT
+        time: 200ms
+  - id: weather_page
+    bg_color: 1054759
+    pad_all: 0
+    scrollable: false
+    gesture_bubble: false
+    widgets:
+    - label:
+        text: VREMENSKA NAPOVED
+        x: 20
+        y: 16
+        text_font: montserrat_24
+        gesture_bubble: true
+        scrollable: false
+    - button:
+        id: weather_page_home
+        x: 644
+        y: 10
+        width: 136
+        height: 44
+        pad_all: 0
+        border_width: 0
+        gesture_bubble: true
+        scrollable: false
+        on_click:
+        - lvgl.page.show: home_page
+        widgets:
+        - label:
+            text: OSNOVNO
+            align: CENTER
+            text_font: montserrat_16
+    - label:
+        text: Cakam vremenske podatke
+        x: 20
+        y: 72
+        text_font: montserrat_24
+        gesture_bubble: true
+        scrollable: false
+        id: weather_now_label
+        width: 760
+        height: 64
+    - label:
+        text: Dnevna napoved
+        x: 20
+        y: 148
+        text_font: montserrat_18
+        gesture_bubble: true
+        scrollable: false
+        text_color: 9741240
+    - obj:
+        x: 20
+        y: 184
+        width: 240
+        height: 204
+        pad_all: 0
+        radius: 10
+        bg_color: 1976635
+        border_width: 0
+        scrollable: false
+        gesture_bubble: true
+        widgets:
+        - label:
+            text: DAN 1
+            x: 12
+            y: 7
+            text_font: montserrat_14
+            gesture_bubble: true
+            scrollable: false
+            text_color: 9741240
+        - label:
+            text: --
+            x: 12
+            y: 29
+            text_font: montserrat_20
+            gesture_bubble: true
+            scrollable: false
+            id: forecast_label_0
+            width: 216
+            height: 170
+            long_mode: WRAP
+    - obj:
+        x: 280
+        y: 184
+        width: 240
+        height: 204
+        pad_all: 0
+        radius: 10
+        bg_color: 1976635
+        border_width: 0
+        scrollable: false
+        gesture_bubble: true
+        widgets:
+        - label:
+            text: DAN 2
+            x: 12
+            y: 7
+            text_font: montserrat_14
+            gesture_bubble: true
+            scrollable: false
+            text_color: 9741240
+        - label:
+            text: --
+            x: 12
+            y: 29
+            text_font: montserrat_20
+            gesture_bubble: true
+            scrollable: false
+            id: forecast_label_1
+            width: 216
+            height: 170
+            long_mode: WRAP
+    - obj:
+        x: 540
+        y: 184
+        width: 240
+        height: 204
+        pad_all: 0
+        radius: 10
+        bg_color: 1976635
+        border_width: 0
+        scrollable: false
+        gesture_bubble: true
+        widgets:
+        - label:
+            text: DAN 3
+            x: 12
+            y: 7
+            text_font: montserrat_14
+            gesture_bubble: true
+            scrollable: false
+            text_color: 9741240
+        - label:
+            text: --
+            x: 12
+            y: 29
+            text_font: montserrat_20
+            gesture_bubble: true
+            scrollable: false
+            id: forecast_label_2
+            width: 216
+            height: 170
+            long_mode: WRAP
+    - label:
+        text: V HA nastavi vremensko entiteto.
+        x: 20
+        y: 405
+        text_font: montserrat_16
+        gesture_bubble: true
+        scrollable: false
+        id: weather_status_label
+        width: 590
+        height: 64
+    - button:
+        id: weather_refresh
+        x: 644
+        y: 414
+        width: 136
+        height: 44
+        pad_all: 0
+        border_width: 0
+        gesture_bubble: true
+        scrollable: false
+        on_click:
+        - script.execute: fetch_weather
+        widgets:
+        - label:
+            text: OSVEZI
+            align: CENTER
+            text_font: montserrat_16
+    on_load:
+    - script.execute: fetch_weather
+    on_swipe_left:
+    - lambda: !lambda |-
+        lv_indev_wait_release(lv_indev_active());
+    - lvgl.page.show:
+        id: home_page
+        animation: MOVE_LEFT
+        time: 200ms
+    on_swipe_right:
+    - lambda: !lambda |-
+        lv_indev_wait_release(lv_indev_active());
+    - lvgl.page.show:
+        id: diagnostic_page
+        animation: MOVE_RIGHT
+        time: 200ms
+interval:
+- interval: 1s
+  then:
+  - script.execute: refresh_ui
+  - if:
+      condition:
+        and:
+        - lvgl.is_idle:
+            timeout: 30s
+        - lambda: !lambda |-
+            return !id(save_busy) && !id(turbo_busy);
+      then:
+      - lvgl.widget.hide:
+        - confirm_power_on
+        - confirm_power_off
+        - turbo_on_dialog
+        - turbo_off_dialog
+        - turbo_error_dialog
+      - if:
+          condition:
+            not:
+              lvgl.page.is_showing: home_page
+          then:
+          - script.execute: exit_settings
+- interval: 30s
+  then:
+  - script.execute: sample_temperature_chart
+- interval: 10min
+  then:
+  - script.execute: fetch_weather
+font:
+- file: https://raw.githubusercontent.com/Templarian/MaterialDesign-Webfont/v7.4.47/fonts/materialdesignicons-webfont.ttf
+  id: mdi_30
+  size: 30
+  bpp: 4
+  glyphs:
+  - 󰔏
+  - 󰖌
+  - 󰈸
+  - 󰐥
+  - 󰜗
+- file: https://raw.githubusercontent.com/Templarian/MaterialDesign-Webfont/v7.4.47/fonts/materialdesignicons-webfont.ttf
+  id: mdi_48
+  size: 48
+  bpp: 4
+  glyphs:
+  - 󰔏
+  - 󰖌
+  - 󰈸
+  - 󰐥
+  - 󰜗
