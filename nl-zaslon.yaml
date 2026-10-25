@@ -4683,79 +4683,171 @@ lvgl:
         pad_all: 0
         radius: 10
     - button:
-        x: 230, y: 170, width: 100, height: 60
+        x: 230
+        y: 170
+        width: 100
+        height: 60
         on_click:
-        - script.execute: { id: password_append, digit: 1 }
+        - script.execute:
+            id: password_append
+            digit: 1
         widgets:
-        - label: { text: "1", align: CENTER, text_font: montserrat_32 }
+        - label:
+            text: "1"
+            align: CENTER
+            text_font: montserrat_32
     - button:
-        x: 350, y: 170, width: 100, height: 60
+        x: 350
+        y: 170
+        width: 100
+        height: 60
         on_click:
-        - script.execute: { id: password_append, digit: 2 }
+        - script.execute:
+            id: password_append
+            digit: 2
         widgets:
-        - label: { text: "2", align: CENTER, text_font: montserrat_32 }
+        - label:
+            text: "2"
+            align: CENTER
+            text_font: montserrat_32
     - button:
-        x: 470, y: 170, width: 100, height: 60
+        x: 470
+        y: 170
+        width: 100
+        height: 60
         on_click:
-        - script.execute: { id: password_append, digit: 3 }
+        - script.execute:
+            id: password_append
+            digit: 3
         widgets:
-        - label: { text: "3", align: CENTER, text_font: montserrat_32 }
+        - label:
+            text: "3"
+            align: CENTER
+            text_font: montserrat_32
     - button:
-        x: 230, y: 240, width: 100, height: 60
+        x: 230
+        y: 240
+        width: 100
+        height: 60
         on_click:
-        - script.execute: { id: password_append, digit: 4 }
+        - script.execute:
+            id: password_append
+            digit: 4
         widgets:
-        - label: { text: "4", align: CENTER, text_font: montserrat_32 }
+        - label:
+            text: "4"
+            align: CENTER
+            text_font: montserrat_32
     - button:
-        x: 350, y: 240, width: 100, height: 60
+        x: 350
+        y: 240
+        width: 100
+        height: 60
         on_click:
-        - script.execute: { id: password_append, digit: 5 }
+        - script.execute:
+            id: password_append
+            digit: 5
         widgets:
-        - label: { text: "5", align: CENTER, text_font: montserrat_32 }
+        - label:
+            text: "5"
+            align: CENTER
+            text_font: montserrat_32
     - button:
-        x: 470, y: 240, width: 100, height: 60
+        x: 470
+        y: 240
+        width: 100
+        height: 60
         on_click:
-        - script.execute: { id: password_append, digit: 6 }
+        - script.execute:
+            id: password_append
+            digit: 6
         widgets:
-        - label: { text: "6", align: CENTER, text_font: montserrat_32 }
+        - label:
+            text: "6"
+            align: CENTER
+            text_font: montserrat_32
     - button:
-        x: 230, y: 310, width: 100, height: 60
+        x: 230
+        y: 310
+        width: 100
+        height: 60
         on_click:
-        - script.execute: { id: password_append, digit: 7 }
+        - script.execute:
+            id: password_append
+            digit: 7
         widgets:
-        - label: { text: "7", align: CENTER, text_font: montserrat_32 }
+        - label:
+            text: "7"
+            align: CENTER
+            text_font: montserrat_32
     - button:
-        x: 350, y: 310, width: 100, height: 60
+        x: 350
+        y: 310
+        width: 100
+        height: 60
         on_click:
-        - script.execute: { id: password_append, digit: 8 }
+        - script.execute:
+            id: password_append
+            digit: 8
         widgets:
-        - label: { text: "8", align: CENTER, text_font: montserrat_32 }
+        - label:
+            text: "8"
+            align: CENTER
+            text_font: montserrat_32
     - button:
-        x: 470, y: 310, width: 100, height: 60
+        x: 470
+        y: 310
+        width: 100
+        height: 60
         on_click:
-        - script.execute: { id: password_append, digit: 9 }
+        - script.execute:
+            id: password_append
+            digit: 9
         widgets:
-        - label: { text: "9", align: CENTER, text_font: montserrat_32 }
+        - label:
+            text: "9"
+            align: CENTER
+            text_font: montserrat_32
     - button:
-        x: 230, y: 380, width: 100, height: 60
+        x: 230
+        y: 380
+        width: 100
+        height: 60
         bg_color: 10033947
         on_click:
         - script.execute: password_clear
         widgets:
-        - label: { text: "CLR", align: CENTER, text_font: montserrat_20 }
+        - label:
+            text: "CLR"
+            align: CENTER
+            text_font: montserrat_20
     - button:
-        x: 350, y: 380, width: 100, height: 60
+        x: 350
+        y: 380
+        width: 100
+        height: 60
         on_click:
-        - script.execute: { id: password_append, digit: 0 }
+        - script.execute:
+            id: password_append
+            digit: 0
         widgets:
-        - label: { text: "0", align: CENTER, text_font: montserrat_32 }
+        - label:
+            text: "0"
+            align: CENTER
+            text_font: montserrat_32
     - button:
-        x: 470, y: 380, width: 100, height: 60
+        x: 470
+        y: 380
+        width: 100
+        height: 60
         bg_color: 1467700
         on_click:
         - script.execute: password_verify
         widgets:
-        - label: { text: "OK", align: CENTER, text_font: montserrat_20 }
+        - label:
+            text: "OK"
+            align: CENTER
+            text_font: montserrat_20
   - id: admin_page
     bg_color: 1054759
     pad_all: 0
