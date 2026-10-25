@@ -1,3 +1,5 @@
+# Videz 25.10.2026: TC oranzna, DHW modra, vecja gumba NL/Turbo, HA-videz vremena.
+# Master logika zahteva prilozeni popravek glavnega krmilnika in turbo.yaml.
 # Nulite HMI - Waveshare ESP32-S3-Touch-LCD-4.3B-BOX.
 # Povezava: zaslon <-> Home Assistant <-> nl-waveshare <-> Nulite.
 # Imena komponent in R6/R7: prilozena diagnostika NL WaveShare, 24.10.2026.
@@ -5,7 +7,8 @@
 # Osnovnih 29 povezav je preverjenih po seznamu HA entitet.
 # TURBO in 4 rezimska stikala: tocni entity_id po navodilu uporabnika.
 # Rezimov ne zapisujemo vec v select: gumbi krmilijo W-Rez stikala ob SAVE.
-# Gretje/hlajenje se izkljucujeta; SAVE najprej poslje izklope, nato vklope.
+# Gretje/hlajenje se izkljucujeta v krmilniku; SAVE najprej doda novi rezim, nato odstrani starega.
+# Zadnjega osnovnega rezima ne izklapljamo; izklop naprave je samo prek master VKLOP.
 # TURBO zahteva POTRDI/OPUSTI; barva vedno sledi dejanskemu stanju HA.
 # HP OUT = N-T-AC-Izh; TG = N-T-Solar. R6 = radiatorji; R7 = konvektorji.
 # GEO FS = zunanje stikalo, AC FS = notranje stikalo; prikaz surovega ON/OFF.
@@ -496,10 +499,6 @@ globals:
   type: std::string
   initial_value: '"Cakam vremenski vir v HA."'
   restore_value: false
-- id: weather_forecast
-  type: std::array<std::string, 3>
-  initial_value: '{{"--", "--", "--"}}'
-  restore_value: false
 - id: draft_dhw_mode
   type: bool
   initial_value: 'false'
@@ -648,6 +647,50 @@ globals:
   type: bool
   initial_value: 'false'
   restore_value: false
+- id: weather_day_headers
+  type: std::array<std::string, 6>
+  initial_value: std::array<std::string, 6>{}
+  restore_value: false
+- id: weather_day_conditions
+  type: std::array<std::string, 6>
+  initial_value: std::array<std::string, 6>{}
+  restore_value: false
+- id: weather_day_high
+  type: std::array<std::string, 6>
+  initial_value: std::array<std::string, 6>{}
+  restore_value: false
+- id: weather_day_low
+  type: std::array<std::string, 6>
+  initial_value: std::array<std::string, 6>{}
+  restore_value: false
+- id: weather_location
+  type: std::string
+  initial_value: '""'
+  restore_value: false
+- id: weather_pressure_unit
+  type: std::string
+  initial_value: '""'
+  restore_value: false
+- id: weather_wind_unit
+  type: std::string
+  initial_value: '""'
+  restore_value: false
+- id: weather_pressure
+  type: float
+  initial_value: NAN
+  restore_value: false
+- id: weather_wind_speed
+  type: float
+  initial_value: NAN
+  restore_value: false
+- id: weather_wind_bearing
+  type: float
+  initial_value: NAN
+  restore_value: false
+- id: weather_tab
+  type: std::string
+  initial_value: '"daily"'
+  restore_value: false
 script:
 - id: init_temperature_chart
   mode: single
@@ -657,7 +700,7 @@ script:
       auto *chart = lv_chart_create(id(graph_host));
       id(temperature_chart) = chart;
       lv_obj_set_pos(chart, 42, 36);
-      lv_obj_set_size(chart, 452, 204);
+      lv_obj_set_size(chart, 364, 204);
       lv_obj_remove_flag(chart, LV_OBJ_FLAG_CLICKABLE);
       lv_obj_remove_flag(chart, LV_OBJ_FLAG_SCROLLABLE);
       lv_obj_add_flag(chart, LV_OBJ_FLAG_GESTURE_BUBBLE);
@@ -673,8 +716,8 @@ script:
       lv_chart_set_update_mode(chart, LV_CHART_UPDATE_MODE_SHIFT);
       lv_chart_set_div_line_count(chart, 3, 5);
       lv_chart_set_axis_range(chart, LV_CHART_AXIS_PRIMARY_Y, 0, 1000);
-      id(chart_hpout) = lv_chart_add_series(chart, lv_color_hex(0x38BDF8), LV_CHART_AXIS_PRIMARY_Y);
-      id(chart_dhw) = lv_chart_add_series(chart, lv_color_hex(0xFB923C), LV_CHART_AXIS_PRIMARY_Y);
+      id(chart_hpout) = lv_chart_add_series(chart, lv_color_hex(0xFF8C00), LV_CHART_AXIS_PRIMARY_Y);
+      id(chart_dhw) = lv_chart_add_series(chart, lv_color_hex(0x2196F3), LV_CHART_AXIS_PRIMARY_Y);
       id(chart_tg) = lv_chart_add_series(chart, lv_color_hex(0xF87171), LV_CHART_AXIS_PRIMARY_Y);
       lv_chart_refresh(chart);
 - id: sample_temperature_chart
@@ -717,7 +760,7 @@ script:
 - id: refresh_ui
   mode: single
   then:
-  - lambda: !lambda |
+  - lambda: !lambda |-
       const bool ha = id(panel_api).is_connected_with_state_subscription();
       auto text = [](lv_obj_t *label, const std::string &v) {
         if (v != lv_label_get_text(label)) lv_label_set_text(label, v.c_str());
@@ -735,14 +778,12 @@ script:
       text(id(tg_label), temp(id(t_tg).state));
       bool power_known = ha && (id(hp_power_state).state == "on" || id(hp_power_state).state == "off");
       bool power_on = power_known && id(hp_power_state).state == "on";
-      text(id(home_nl_power), !power_known ? "--" : power_on ? "VKLOP" : "IZKLOP");
       lv_obj_set_style_bg_color(id(home_power_strip), lv_color_hex(power_on ? 0xFACC15 : 0x334155), LV_PART_MAIN);
-      for (auto *l : {id(home_power_icon), id(home_nl_power)})
+      for (auto *l : {id(home_power_icon)})
         lv_obj_set_style_text_color(l, lv_color_hex(power_on ? 0x1F2937 : 0xCBD5E1), LV_PART_MAIN);
       text(id(home_current_mode), known(id(current_mode).state) ? id(current_mode).state : std::string("Ni podatka"));
       text(id(home_requested_mode), known(id(requested_mode).state) ? id(requested_mode).state : std::string("Ni podatka"));
       text(id(settings_mode_label), known(id(requested_mode).state) ? std::string("Rezim NL: ") + id(requested_mode).state : std::string("Rezim NL: ni podatka"));
-      text(id(settings_power_label), !id(draft_power_known) ? "NL: NI PODATKA" : id(draft_power) ? "NL: VKLOP" : "NL: IZKLOP");
       lv_obj_set_style_bg_color(id(settings_power_button), lv_color_hex(id(draft_power_known) && id(draft_power) ? 0xFACC15 : 0x334155), LV_PART_MAIN);
       for (auto *l : {id(settings_power_icon), id(settings_power_label)})
         lv_obj_set_style_text_color(l, lv_color_hex(id(draft_power_known) && id(draft_power) ? 0x1F2937 : 0xCBD5E1), LV_PART_MAIN);
@@ -768,36 +809,32 @@ script:
       disabled(id(cooling_minus), !cooling_valid || id(save_busy) || !id(settings_active) || id(draft_cooling) <= 10);
       disabled(id(cooling_plus), !cooling_valid || id(save_busy) || !id(settings_active) || id(draft_cooling) >= 25);
       bool dhw_mode_valid = ha && ((id(dhw_mode_state).state == "on" || id(dhw_mode_state).state == "off") && id(known_dhw_mode));
-      disabled(id(dhw_mode_button), !dhw_mode_valid || id(save_busy) || !id(settings_active));
-      text(id(dhw_mode_label), !dhw_mode_valid ? "--" : id(draft_dhw_mode) ? "VKLOP" : "IZKLOP");
+      disabled(id(dhw_mode_button), !dhw_mode_valid || id(save_busy) || !id(settings_active) || id(turbo_state).state == "on");
       lv_obj_set_style_bg_color(id(dhw_mode_button), lv_color_hex(dhw_mode_valid && id(draft_dhw_mode) ? 0xFACC15 : 0x334155), LV_PART_MAIN);
       lv_obj_set_style_border_width(id(dhw_mode_button), id(dirty_dhw_mode) ? 2 : 0, LV_PART_MAIN);
       lv_obj_set_style_border_color(id(dhw_mode_button), lv_color_hex(0xFACC15), LV_PART_MAIN);
-      for (auto *l : {id(dhw_mode_title), id(dhw_mode_label)})
+      for (auto *l : {id(dhw_mode_title)})
         lv_obj_set_style_text_color(l, lv_color_hex(dhw_mode_valid && id(draft_dhw_mode) ? 0x1F2937 : 0xCBD5E1), LV_PART_MAIN);
       bool gretje_valid = ha && ((id(gretje_state).state == "on" || id(gretje_state).state == "off") && id(known_gretje) && (id(hlajenje_state).state == "on" || id(hlajenje_state).state == "off") && id(known_hlajenje));
-      disabled(id(gretje_button), !gretje_valid || id(save_busy) || !id(settings_active));
-      text(id(gretje_label), !gretje_valid ? "--" : id(draft_gretje) ? "VKLOP" : "IZKLOP");
+      disabled(id(gretje_button), !gretje_valid || id(save_busy) || !id(settings_active) || id(turbo_state).state == "on");
       lv_obj_set_style_bg_color(id(gretje_button), lv_color_hex(gretje_valid && id(draft_gretje) ? 0xFACC15 : 0x334155), LV_PART_MAIN);
       lv_obj_set_style_border_width(id(gretje_button), id(dirty_gretje) ? 2 : 0, LV_PART_MAIN);
       lv_obj_set_style_border_color(id(gretje_button), lv_color_hex(0xFACC15), LV_PART_MAIN);
-      for (auto *l : {id(gretje_title), id(gretje_label)})
+      for (auto *l : {id(gretje_title)})
         lv_obj_set_style_text_color(l, lv_color_hex(gretje_valid && id(draft_gretje) ? 0x1F2937 : 0xCBD5E1), LV_PART_MAIN);
       bool hlajenje_valid = ha && ((id(hlajenje_state).state == "on" || id(hlajenje_state).state == "off") && id(known_hlajenje) && (id(gretje_state).state == "on" || id(gretje_state).state == "off") && id(known_gretje));
-      disabled(id(hlajenje_button), !hlajenje_valid || id(save_busy) || !id(settings_active));
-      text(id(hlajenje_label), !hlajenje_valid ? "--" : id(draft_hlajenje) ? "VKLOP" : "IZKLOP");
+      disabled(id(hlajenje_button), !hlajenje_valid || id(save_busy) || !id(settings_active) || id(turbo_state).state == "on");
       lv_obj_set_style_bg_color(id(hlajenje_button), lv_color_hex(hlajenje_valid && id(draft_hlajenje) ? 0xFACC15 : 0x334155), LV_PART_MAIN);
       lv_obj_set_style_border_width(id(hlajenje_button), id(dirty_hlajenje) ? 2 : 0, LV_PART_MAIN);
       lv_obj_set_style_border_color(id(hlajenje_button), lv_color_hex(0xFACC15), LV_PART_MAIN);
-      for (auto *l : {id(hlajenje_title), id(hlajenje_label)})
+      for (auto *l : {id(hlajenje_title)})
         lv_obj_set_style_text_color(l, lv_color_hex(hlajenje_valid && id(draft_hlajenje) ? 0x1F2937 : 0xCBD5E1), LV_PART_MAIN);
       bool nocno_valid = ha && ((id(nocno_state).state == "on" || id(nocno_state).state == "off") && id(known_nocno));
-      disabled(id(nocno_button), !nocno_valid || id(save_busy) || !id(settings_active));
-      text(id(nocno_label), !nocno_valid ? "--" : id(draft_nocno) ? "VKLOP" : "IZKLOP");
+      disabled(id(nocno_button), !nocno_valid || id(save_busy) || !id(settings_active) || id(turbo_state).state == "on");
       lv_obj_set_style_bg_color(id(nocno_button), lv_color_hex(nocno_valid && id(draft_nocno) ? 0xFACC15 : 0x334155), LV_PART_MAIN);
       lv_obj_set_style_border_width(id(nocno_button), id(dirty_nocno) ? 2 : 0, LV_PART_MAIN);
       lv_obj_set_style_border_color(id(nocno_button), lv_color_hex(0xFACC15), LV_PART_MAIN);
-      for (auto *l : {id(nocno_title), id(nocno_label)})
+      for (auto *l : {id(nocno_title)})
         lv_obj_set_style_text_color(l, lv_color_hex(nocno_valid && id(draft_nocno) ? 0x1F2937 : 0xCBD5E1), LV_PART_MAIN);
       text(id(relay_connection_label), ha ? "Stanja iz Home Assistanta" : "BREZ POVEZAVE S HA");
       auto relay = [&](const std::string &s, lv_obj_t *label, lv_obj_t *indicator) {
@@ -855,34 +892,79 @@ script:
         return s;
       };
       std::string unit = known(id(weather_temperature_unit)) ? id(weather_temperature_unit) : "";
-      std::string now = "Ni vremenskih podatkov";
-      if (known(id(weather_condition))) {
-        now = condition(id(weather_condition));
-        if (std::isfinite(id(weather_temperature))) now += str_sprintf("  %.1f ", id(weather_temperature)) + unit;
-        if (std::isfinite(id(weather_humidity))) now += str_sprintf("  Vlaga %.0f %%", id(weather_humidity));
+      text(id(weather_location_label), id(weather_location).empty() ? "Dom / HA" : id(weather_location));
+      text(id(weather_now_label), known(id(weather_condition)) ? condition(id(weather_condition)) : "Ni vremenskih podatkov");
+      text(id(weather_current_temp_label), ha && std::isfinite(id(weather_temperature)) ? str_sprintf("%.1f ", id(weather_temperature)) + unit : std::string("--"));
+      text(id(weather_updated_label), id(weather_last_success) ? str_sprintf("Posodobljeno pred %lu min", static_cast<unsigned long>((millis()-id(weather_last_success))/60000UL)) : std::string("Cakam podatke iz HA"));
+      text(id(weather_range_label), id(weather_kind) == "daily" && !id(weather_day_low)[0].empty() ? id(weather_day_high)[0] + " / " + id(weather_day_low)[0] : std::string());
+      text(id(weather_pressure_label), ha && std::isfinite(id(weather_pressure)) ? str_sprintf("%.1f ", id(weather_pressure)) + id(weather_pressure_unit) : std::string("--"));
+      text(id(weather_humidity_label), ha && std::isfinite(id(weather_humidity)) ? str_sprintf("%.0f %%", id(weather_humidity)) : std::string("--"));
+      std::string wind = ha && std::isfinite(id(weather_wind_speed)) ? str_sprintf("%.1f ", id(weather_wind_speed)) + id(weather_wind_unit) : std::string("--");
+      if (ha && std::isfinite(id(weather_wind_bearing))) {
+        const char *dirs[] = {"N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"};
+        const int d = static_cast<int>(lroundf(id(weather_wind_bearing) / 22.5f));
+        wind += std::string(" (") + dirs[((d % 16) + 16) % 16] + ")";
       }
-      text(id(weather_now_label), now);
-      lv_obj_t *forecast_labels[] = {id(forecast_label_0), id(forecast_label_1), id(forecast_label_2)};
-      for (size_t i = 0; i < 3; ++i) text(forecast_labels[i], ha ? id(weather_forecast)[i] : std::string("Brez povezave s HA"));
+      text(id(weather_wind_label), wind);
       std::string weather_message = !ha ? "Brez povezave s HA" : id(weather_status);
-      if (ha && id(weather_last_success) != 0 && millis() - id(weather_last_success) > 3600000UL)
-        weather_message = "Napoved je starejsa od ene ure. " + weather_message;
+      if (ha && id(weather_last_success) != 0 && millis()-id(weather_last_success) > 3600000UL) weather_message = "Stara napoved / " + weather_message;
       text(id(weather_status_label), weather_message);
       const bool turbo_known = ha && (id(turbo_state).state == "on" || id(turbo_state).state == "off");
       const bool turbo_on = turbo_known && id(turbo_state).state == "on";
-      text(id(turbo_label), id(turbo_busy) ? "CAKAM" : !turbo_known ? "--" : turbo_on ? "VKLOP" : "IZKLOP");
       lv_obj_set_style_bg_color(id(turbo_button), lv_color_hex(turbo_on ? 0xFACC15 : 0x334155), LV_PART_MAIN);
-      for (auto *l : {id(turbo_title), id(turbo_label)})
+      for (auto *l : {id(turbo_title), id(turbo_icon)})
         lv_obj_set_style_text_color(l, lv_color_hex(turbo_on ? 0x1F2937 : 0xCBD5E1), LV_PART_MAIN);
-      disabled(id(turbo_button), !turbo_known || id(turbo_busy) || id(save_busy));
+      disabled(id(turbo_button), !turbo_known || id(turbo_busy) || id(save_busy) || (!turbo_on && !power_on));
       disabled(id(home_power_strip), id(turbo_busy) || id(save_busy));
-      disabled(id(home_settings_button), id(turbo_busy) || id(save_busy));
       disabled(id(turbo_confirm_on), !turbo_known || id(turbo_busy) || id(save_busy));
       disabled(id(turbo_confirm_off), !turbo_known || id(turbo_busy) || id(save_busy));
 
-      lv_label_set_text(id(weather_heading_label), id(weather_kind) == "hourly" ? "Urna napoved" : "Dnevna napoved");
-      lv_obj_t *day_titles[] = {id(forecast_title_0), id(forecast_title_1), id(forecast_title_2)};
-      for (int i = 0; i < 3; ++i) lv_label_set_text(day_titles[i], str_sprintf(id(weather_kind) == "hourly" ? "URA %d" : "DAN %d", i+1).c_str());
+      auto weather_icon = [](const std::string &v) -> const char * {
+      if (v == "sunny") return "󰖙";
+      if (v == "cloudy") return "󰖐";
+      if (v == "partlycloudy") return "󰖕";
+      if (v == "rainy") return "󰖗";
+      if (v == "pouring") return "󰖖";
+      if (v == "snowy") return "󰖘";
+      if (v == "snowy-rainy") return "󰙿";
+      if (v == "fog") return "󰖑";
+      if (v == "lightning") return "󰖓";
+      if (v == "lightning-rainy") return "󰙾";
+      if (v == "windy") return "󰖝";
+      if (v == "windy-variant") return "󰖞";
+      if (v == "hail") return "󰖒";
+      if (v == "clear-night") return "󰖔";
+      return "󰖐";
+      };
+
+      auto icon_color = [](const std::string &v) -> uint32_t {
+        if (v == "sunny" || v == "partlycloudy") return 0xF9DB49;
+        if (v == "rainy" || v == "pouring" || v == "snowy" || v == "snowy-rainy") return 0x7DC8F4;
+        if (v == "clear-night") return 0xA6B6E2;
+        return 0xE2E5E8;
+      };
+      const bool partly = id(weather_condition) == "partlycloudy";
+      if (partly) lv_obj_remove_flag(id(weather_sun_icon), LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(id(weather_sun_icon), LV_OBJ_FLAG_HIDDEN);
+      text(id(weather_main_icon), weather_icon(partly ? "cloudy" : id(weather_condition)));
+      lv_obj_set_style_text_color(id(weather_main_icon), lv_color_hex(partly ? 0xE2E5E8 : icon_color(id(weather_condition))), LV_PART_MAIN);
+      lv_obj_t *headers[] = {id(forecast_title_0),id(forecast_title_1),id(forecast_title_2),id(forecast_title_3),id(forecast_title_4),id(forecast_title_5)};
+      lv_obj_t *day_icons[] = {id(forecast_icon_0),id(forecast_icon_1),id(forecast_icon_2),id(forecast_icon_3),id(forecast_icon_4),id(forecast_icon_5)};
+      lv_obj_t *highs[] = {id(forecast_high_0),id(forecast_high_1),id(forecast_high_2),id(forecast_high_3),id(forecast_high_4),id(forecast_high_5)};
+      lv_obj_t *lows[] = {id(forecast_low_0),id(forecast_low_1),id(forecast_low_2),id(forecast_low_3),id(forecast_low_4),id(forecast_low_5)};
+      const bool show = ha && id(weather_kind) == id(weather_tab);
+      for (size_t i=0;i<6;++i) {
+        text(headers[i], show ? id(weather_day_headers)[i] : std::string("--"));
+        text(day_icons[i], weather_icon(show ? id(weather_day_conditions)[i] : std::string()));
+        lv_obj_set_style_text_color(day_icons[i], lv_color_hex(show && !id(weather_day_conditions)[i].empty() ? icon_color(id(weather_day_conditions)[i]) : 0x3A3A3A), LV_PART_MAIN);
+        text(highs[i], show ? id(weather_day_high)[i] : std::string("--"));
+        text(lows[i], show ? id(weather_day_low)[i] : std::string());
+      }
+      const bool daily_tab = id(weather_tab) == "daily";
+      lv_obj_set_x(id(weather_tab_line), daily_tab ? 20 : 410);
+      lv_obj_set_style_text_color(id(weather_daily_tab_label), lv_color_hex(daily_tab ? 0x3AA7D1 : 0xBFC3C7), LV_PART_MAIN);
+      lv_obj_set_style_text_color(id(weather_hourly_tab_label), lv_color_hex(!daily_tab ? 0x3AA7D1 : 0xBFC3C7), LV_PART_MAIN);
+      disabled(id(weather_daily_tab), id(weather_pending) || !ha);
+      disabled(id(weather_hourly_tab), id(weather_pending) || !ha);
       disabled(id(weather_refresh), id(weather_pending));
   - if:
       condition:
@@ -1035,7 +1117,7 @@ script:
   - if:
       condition:
         lambda: !lambda |-
-          return id(panel_api).is_connected_with_state_subscription() && id(save_busy) && !id(turbo_busy) && !(kind == 6 && wanted && id(hlajenje_state).state != "off") && !(kind == 7 && wanted && id(gretje_state).state != "off");
+          return id(panel_api).is_connected_with_state_subscription() && id(save_busy) && !id(turbo_busy);
       then:
       - if:
           condition:
@@ -1331,194 +1413,6 @@ script:
       - if:
           condition:
             lambda: !lambda |-
-              return !id(draft_dhw_mode);
-          then:
-          - if:
-              condition:
-                lambda: !lambda |-
-                  return !id(save_failed) && id(dirty_dhw_mode);
-              then:
-              - if:
-                  condition:
-                    lambda: !lambda |-
-                      return id(panel_api).is_connected_with_state_subscription() && (id(dhw_mode_state).state == "on" || id(dhw_mode_state).state == "off");
-                  then:
-                  - if:
-                      condition:
-                        lambda: !lambda |-
-                          return id(dhw_mode_state).state == (id(draft_dhw_mode) ? "on" : "off");
-                      then:
-                      - lambda: !lambda |-
-                          id(write_ok) = true;
-                      else:
-                      - script.execute:
-                          id: write_setting
-                          kind: 5
-                          numeric: 0.0
-                          wanted: !lambda |-
-                            return id(draft_dhw_mode);
-                          token: !lambda |-
-                            return ++id(write_token);
-                      - script.wait: write_setting
-                  - if:
-                      condition:
-                        lambda: !lambda |-
-                          return id(write_ok);
-                      then:
-                      - lambda: !lambda |-
-                          id(dirty_dhw_mode) = false;
-                          id(base_dhw_mode) = id(draft_dhw_mode);
-                          ++id(save_confirmed);
-                      else:
-                      - lambda: !lambda |-
-                          id(save_failed) = true;
-                  else:
-                  - lambda: !lambda |-
-                      id(save_failed) = true;
-      - if:
-          condition:
-            lambda: !lambda |-
-              return !id(draft_gretje);
-          then:
-          - if:
-              condition:
-                lambda: !lambda |-
-                  return !id(save_failed) && id(dirty_gretje);
-              then:
-              - if:
-                  condition:
-                    lambda: !lambda |-
-                      return id(panel_api).is_connected_with_state_subscription() && (id(gretje_state).state == "on" || id(gretje_state).state == "off");
-                  then:
-                  - if:
-                      condition:
-                        lambda: !lambda |-
-                          return id(gretje_state).state == (id(draft_gretje) ? "on" : "off");
-                      then:
-                      - lambda: !lambda |-
-                          id(write_ok) = true;
-                      else:
-                      - script.execute:
-                          id: write_setting
-                          kind: 6
-                          numeric: 0.0
-                          wanted: !lambda |-
-                            return id(draft_gretje);
-                          token: !lambda |-
-                            return ++id(write_token);
-                      - script.wait: write_setting
-                  - if:
-                      condition:
-                        lambda: !lambda |-
-                          return id(write_ok);
-                      then:
-                      - lambda: !lambda |-
-                          id(dirty_gretje) = false;
-                          id(base_gretje) = id(draft_gretje);
-                          ++id(save_confirmed);
-                      else:
-                      - lambda: !lambda |-
-                          id(save_failed) = true;
-                  else:
-                  - lambda: !lambda |-
-                      id(save_failed) = true;
-      - if:
-          condition:
-            lambda: !lambda |-
-              return !id(draft_hlajenje);
-          then:
-          - if:
-              condition:
-                lambda: !lambda |-
-                  return !id(save_failed) && id(dirty_hlajenje);
-              then:
-              - if:
-                  condition:
-                    lambda: !lambda |-
-                      return id(panel_api).is_connected_with_state_subscription() && (id(hlajenje_state).state == "on" || id(hlajenje_state).state == "off");
-                  then:
-                  - if:
-                      condition:
-                        lambda: !lambda |-
-                          return id(hlajenje_state).state == (id(draft_hlajenje) ? "on" : "off");
-                      then:
-                      - lambda: !lambda |-
-                          id(write_ok) = true;
-                      else:
-                      - script.execute:
-                          id: write_setting
-                          kind: 7
-                          numeric: 0.0
-                          wanted: !lambda |-
-                            return id(draft_hlajenje);
-                          token: !lambda |-
-                            return ++id(write_token);
-                      - script.wait: write_setting
-                  - if:
-                      condition:
-                        lambda: !lambda |-
-                          return id(write_ok);
-                      then:
-                      - lambda: !lambda |-
-                          id(dirty_hlajenje) = false;
-                          id(base_hlajenje) = id(draft_hlajenje);
-                          ++id(save_confirmed);
-                      else:
-                      - lambda: !lambda |-
-                          id(save_failed) = true;
-                  else:
-                  - lambda: !lambda |-
-                      id(save_failed) = true;
-      - if:
-          condition:
-            lambda: !lambda |-
-              return !id(draft_nocno);
-          then:
-          - if:
-              condition:
-                lambda: !lambda |-
-                  return !id(save_failed) && id(dirty_nocno);
-              then:
-              - if:
-                  condition:
-                    lambda: !lambda |-
-                      return id(panel_api).is_connected_with_state_subscription() && (id(nocno_state).state == "on" || id(nocno_state).state == "off");
-                  then:
-                  - if:
-                      condition:
-                        lambda: !lambda |-
-                          return id(nocno_state).state == (id(draft_nocno) ? "on" : "off");
-                      then:
-                      - lambda: !lambda |-
-                          id(write_ok) = true;
-                      else:
-                      - script.execute:
-                          id: write_setting
-                          kind: 8
-                          numeric: 0.0
-                          wanted: !lambda |-
-                            return id(draft_nocno);
-                          token: !lambda |-
-                            return ++id(write_token);
-                      - script.wait: write_setting
-                  - if:
-                      condition:
-                        lambda: !lambda |-
-                          return id(write_ok);
-                      then:
-                      - lambda: !lambda |-
-                          id(dirty_nocno) = false;
-                          id(base_nocno) = id(draft_nocno);
-                          ++id(save_confirmed);
-                      else:
-                      - lambda: !lambda |-
-                          id(save_failed) = true;
-                  else:
-                  - lambda: !lambda |-
-                      id(save_failed) = true;
-      - if:
-          condition:
-            lambda: !lambda |-
               return id(draft_dhw_mode);
           then:
           - if:
@@ -1707,6 +1601,194 @@ script:
       - if:
           condition:
             lambda: !lambda |-
+              return !id(draft_dhw_mode);
+          then:
+          - if:
+              condition:
+                lambda: !lambda |-
+                  return !id(save_failed) && id(dirty_dhw_mode);
+              then:
+              - if:
+                  condition:
+                    lambda: !lambda |-
+                      return id(panel_api).is_connected_with_state_subscription() && (id(dhw_mode_state).state == "on" || id(dhw_mode_state).state == "off");
+                  then:
+                  - if:
+                      condition:
+                        lambda: !lambda |-
+                          return id(dhw_mode_state).state == (id(draft_dhw_mode) ? "on" : "off");
+                      then:
+                      - lambda: !lambda |-
+                          id(write_ok) = true;
+                      else:
+                      - script.execute:
+                          id: write_setting
+                          kind: 5
+                          numeric: 0.0
+                          wanted: !lambda |-
+                            return id(draft_dhw_mode);
+                          token: !lambda |-
+                            return ++id(write_token);
+                      - script.wait: write_setting
+                  - if:
+                      condition:
+                        lambda: !lambda |-
+                          return id(write_ok);
+                      then:
+                      - lambda: !lambda |-
+                          id(dirty_dhw_mode) = false;
+                          id(base_dhw_mode) = id(draft_dhw_mode);
+                          ++id(save_confirmed);
+                      else:
+                      - lambda: !lambda |-
+                          id(save_failed) = true;
+                  else:
+                  - lambda: !lambda |-
+                      id(save_failed) = true;
+      - if:
+          condition:
+            lambda: !lambda |-
+              return !id(draft_gretje);
+          then:
+          - if:
+              condition:
+                lambda: !lambda |-
+                  return !id(save_failed) && id(dirty_gretje);
+              then:
+              - if:
+                  condition:
+                    lambda: !lambda |-
+                      return id(panel_api).is_connected_with_state_subscription() && (id(gretje_state).state == "on" || id(gretje_state).state == "off");
+                  then:
+                  - if:
+                      condition:
+                        lambda: !lambda |-
+                          return id(gretje_state).state == (id(draft_gretje) ? "on" : "off");
+                      then:
+                      - lambda: !lambda |-
+                          id(write_ok) = true;
+                      else:
+                      - script.execute:
+                          id: write_setting
+                          kind: 6
+                          numeric: 0.0
+                          wanted: !lambda |-
+                            return id(draft_gretje);
+                          token: !lambda |-
+                            return ++id(write_token);
+                      - script.wait: write_setting
+                  - if:
+                      condition:
+                        lambda: !lambda |-
+                          return id(write_ok);
+                      then:
+                      - lambda: !lambda |-
+                          id(dirty_gretje) = false;
+                          id(base_gretje) = id(draft_gretje);
+                          ++id(save_confirmed);
+                      else:
+                      - lambda: !lambda |-
+                          id(save_failed) = true;
+                  else:
+                  - lambda: !lambda |-
+                      id(save_failed) = true;
+      - if:
+          condition:
+            lambda: !lambda |-
+              return !id(draft_hlajenje);
+          then:
+          - if:
+              condition:
+                lambda: !lambda |-
+                  return !id(save_failed) && id(dirty_hlajenje);
+              then:
+              - if:
+                  condition:
+                    lambda: !lambda |-
+                      return id(panel_api).is_connected_with_state_subscription() && (id(hlajenje_state).state == "on" || id(hlajenje_state).state == "off");
+                  then:
+                  - if:
+                      condition:
+                        lambda: !lambda |-
+                          return id(hlajenje_state).state == (id(draft_hlajenje) ? "on" : "off");
+                      then:
+                      - lambda: !lambda |-
+                          id(write_ok) = true;
+                      else:
+                      - script.execute:
+                          id: write_setting
+                          kind: 7
+                          numeric: 0.0
+                          wanted: !lambda |-
+                            return id(draft_hlajenje);
+                          token: !lambda |-
+                            return ++id(write_token);
+                      - script.wait: write_setting
+                  - if:
+                      condition:
+                        lambda: !lambda |-
+                          return id(write_ok);
+                      then:
+                      - lambda: !lambda |-
+                          id(dirty_hlajenje) = false;
+                          id(base_hlajenje) = id(draft_hlajenje);
+                          ++id(save_confirmed);
+                      else:
+                      - lambda: !lambda |-
+                          id(save_failed) = true;
+                  else:
+                  - lambda: !lambda |-
+                      id(save_failed) = true;
+      - if:
+          condition:
+            lambda: !lambda |-
+              return !id(draft_nocno);
+          then:
+          - if:
+              condition:
+                lambda: !lambda |-
+                  return !id(save_failed) && id(dirty_nocno);
+              then:
+              - if:
+                  condition:
+                    lambda: !lambda |-
+                      return id(panel_api).is_connected_with_state_subscription() && (id(nocno_state).state == "on" || id(nocno_state).state == "off");
+                  then:
+                  - if:
+                      condition:
+                        lambda: !lambda |-
+                          return id(nocno_state).state == (id(draft_nocno) ? "on" : "off");
+                      then:
+                      - lambda: !lambda |-
+                          id(write_ok) = true;
+                      else:
+                      - script.execute:
+                          id: write_setting
+                          kind: 8
+                          numeric: 0.0
+                          wanted: !lambda |-
+                            return id(draft_nocno);
+                          token: !lambda |-
+                            return ++id(write_token);
+                      - script.wait: write_setting
+                  - if:
+                      condition:
+                        lambda: !lambda |-
+                          return id(write_ok);
+                      then:
+                      - lambda: !lambda |-
+                          id(dirty_nocno) = false;
+                          id(base_nocno) = id(draft_nocno);
+                          ++id(save_confirmed);
+                      else:
+                      - lambda: !lambda |-
+                          id(save_failed) = true;
+                  else:
+                  - lambda: !lambda |-
+                      id(save_failed) = true;
+      - if:
+          condition:
+            lambda: !lambda |-
               return id(dirty_power) && id(draft_power);
           then:
           - if:
@@ -1800,7 +1882,14 @@ script:
           id(weather_last_try) = millis();
           id(weather_pending) = true;
           id(weather_status) = "Pridobivam napoved ...";
-      - script.execute: request_weather_daily
+      - if:
+          condition:
+            lambda: !lambda |-
+              return id(weather_tab) == "hourly";
+          then:
+          - script.execute: request_weather_hourly
+          else:
+          - script.execute: request_weather_daily
 - id: edit_mode_switch
   mode: single
   parameters:
@@ -1823,6 +1912,10 @@ script:
           id(known_nocno) && (id(nocno_state).state == "on" || id(nocno_state).state == "off")};
           if (index < 0 || index >= 4 || !ready[index]) return;
           if ((index == 1 || index == 2) && (!ready[1] || !ready[2])) return;
+          if (index <= 2 && *drafts[index]) {
+            int count = 0; for (int i=0;i<3;++i) if (*drafts[i]) ++count;
+            if (count == 1) { id(settings_status) = "Zadnji rezim ostane izbran. Za izklop uporabi VKLOP."; return; }
+          }
           *drafts[index] = !*drafts[index];
           if (index == 1 && *drafts[index]) *drafts[2] = false;
           if (index == 2 && *drafts[index]) *drafts[1] = false;
@@ -1835,7 +1928,7 @@ script:
   - if:
       condition:
         lambda: !lambda |-
-          return id(panel_api).is_connected_with_state_subscription() && (id(turbo_state).state == "on" || id(turbo_state).state == "off") && !id(turbo_busy) && !id(save_busy);
+          return id(panel_api).is_connected_with_state_subscription() && (id(turbo_state).state == "on" || id(turbo_state).state == "off") && !id(turbo_busy) && !id(save_busy) && (id(turbo_state).state == "on" || id(hp_power_state).state == "on");
       then:
       - lambda: !lambda |-
           id(turbo_target) = id(turbo_state).state == "off";
@@ -1853,7 +1946,7 @@ script:
   - if:
       condition:
         lambda: !lambda |-
-          return id(panel_api).is_connected_with_state_subscription() && (id(turbo_state).state == "on" || id(turbo_state).state == "off") && !id(turbo_busy) && !id(save_busy);
+          return id(panel_api).is_connected_with_state_subscription() && (id(turbo_state).state == "on" || id(turbo_state).state == "off") && !id(turbo_busy) && !id(save_busy) && (id(turbo_state).state == "on" || id(hp_power_state).state == "on");
       then:
       - lambda: !lambda |-
           id(turbo_busy) = true;
@@ -1980,12 +2073,12 @@ script:
         {% set ns = namespace(entries=[]) %}
         {% for entity, result in response.items() %}
           {% set f = namespace(rows=[]) %}
-          {% for day in result.get('forecast', [])[:3] %}
+          {% for day in result.get('forecast', [])[:6] %}
             {% set stamp = as_timestamp(day.get('datetime'), 0) %}
-            {% set row = dict(day, display_date=stamp | timestamp_custom('%d.%m.', true)) %}
+            {% set row = dict(day, display_date=stamp | timestamp_custom('%d.%m.', true), display_weekday=stamp | timestamp_custom('%w', true)) %}
             {% set f.rows = f.rows + [row] %}
           {% endfor %}
-          {% set ns.entries = ns.entries + [{'entity_id': entity, 'condition': states(entity), 'temperature': state_attr(entity, 'temperature'), 'humidity': state_attr(entity, 'humidity'), 'unit': state_attr(entity, 'temperature_unit'), 'forecast': f.rows}] %}
+          {% set ns.entries = ns.entries + [{'entity_id': entity, 'condition': states(entity), 'temperature': state_attr(entity, 'temperature'), 'humidity': state_attr(entity, 'humidity'), 'name': state_attr(entity, 'friendly_name'), 'pressure': state_attr(entity, 'pressure'), 'pressure_unit': state_attr(entity, 'pressure_unit'), 'wind_speed': state_attr(entity, 'wind_speed'), 'wind_unit': state_attr(entity, 'wind_speed_unit'), 'wind_bearing': state_attr(entity, 'wind_bearing'), 'unit': state_attr(entity, 'temperature_unit'), 'forecast': f.rows}] %}
         {% endfor %}
         {{ {'entries': ns.entries} | to_json }}
       on_success:
@@ -2013,6 +2106,13 @@ script:
             id(weather_humidity) = data["humidity"].isNull() ? NAN : data["humidity"].as<float>();
             id(weather_temperature_unit) = data["unit"].isNull() ? "" : data["unit"].as<std::string>();
             id(weather_kind) = "daily";
+          id(weather_tab) = "daily";
+          id(weather_location) = data["name"].isNull() ? id(weather_source) : data["name"].as<std::string>();
+            id(weather_pressure) = data["pressure"].isNull() ? NAN : data["pressure"].as<float>();
+            id(weather_pressure_unit) = data["pressure_unit"].isNull() ? "" : data["pressure_unit"].as<std::string>();
+            id(weather_wind_speed) = data["wind_speed"].isNull() ? NAN : data["wind_speed"].as<float>();
+            id(weather_wind_unit) = data["wind_unit"].isNull() ? "" : data["wind_unit"].as<std::string>();
+            id(weather_wind_bearing) = data["wind_bearing"].isNull() ? NAN : data["wind_bearing"].as<float>();
             auto describe = [](const std::string &v) -> std::string {
               if (v == "sunny") return "Soncno";
               if (v == "clear-night") return "Jasno";
@@ -2028,14 +2128,18 @@ script:
               if (v == "hail") return "Toca";
               return v;
             };
-            for (size_t i = 0; i < 3; ++i) {
-              if (i >= forecast.size()) { id(weather_forecast)[i] = "Ni napovedi"; continue; }
+            const char *week[] = {"Ned", "Pon", "Tor", "Sre", "Cet", "Pet", "Sob"};
+            const bool degrees = id(weather_temperature_unit).find("°") != std::string::npos;
+            for (size_t i = 0; i < 6; ++i) {
+              id(weather_day_headers)[i] = "--"; id(weather_day_conditions)[i].clear();
+              id(weather_day_high)[i] = "--"; id(weather_day_low)[i].clear();
+              if (i >= forecast.size()) continue;
               JsonObjectConst day = forecast[i];
-              std::string line = day["display_date"].as<std::string>() + "\n" + describe(day["condition"].as<std::string>());
-              if (!day["temperature"].isNull()) line += str_sprintf(true ? "\nMax %.0f " : "\n%.0f ", day["temperature"].as<float>()) + id(weather_temperature_unit);
-              if (!day["templow"].isNull()) line += str_sprintf("\nMin %.0f ", day["templow"].as<float>()) + id(weather_temperature_unit);
-              if (!day["precipitation_probability"].isNull()) line += str_sprintf("\nPadavine %.0f %%", day["precipitation_probability"].as<float>());
-              id(weather_forecast)[i] = line;
+              const int weekday = atoi(day["display_weekday"].as<std::string>().c_str());
+              id(weather_day_headers)[i] = true ? week[(weekday >= 0 && weekday < 7) ? weekday : 0] : day["display_date"].as<std::string>();
+              id(weather_day_conditions)[i] = day["condition"].as<std::string>();
+              if (!day["temperature"].isNull()) id(weather_day_high)[i] = str_sprintf("%.1f", day["temperature"].as<float>()) + (degrees ? "°" : "");
+              if (!day["templow"].isNull()) id(weather_day_low)[i] = str_sprintf("%.1f", day["templow"].as<float>()) + (degrees ? "°" : "");
             }
             id(weather_last_success) = millis();
             id(weather_status) = "Vir: " + id(weather_source) + (true ? " / dnevna napoved" : " / urna napoved");
@@ -2078,12 +2182,12 @@ script:
         {% set ns = namespace(entries=[]) %}
         {% for entity, result in response.items() %}
           {% set f = namespace(rows=[]) %}
-          {% for day in result.get('forecast', [])[:3] %}
+          {% for day in result.get('forecast', [])[:6] %}
             {% set stamp = as_timestamp(day.get('datetime'), 0) %}
-            {% set row = dict(day, display_date=stamp | timestamp_custom('%d.%m. %H:%M', true)) %}
+            {% set row = dict(day, display_date=stamp | timestamp_custom('%H:%M', true)) %}
             {% set f.rows = f.rows + [row] %}
           {% endfor %}
-          {% set ns.entries = ns.entries + [{'entity_id': entity, 'condition': states(entity), 'temperature': state_attr(entity, 'temperature'), 'humidity': state_attr(entity, 'humidity'), 'unit': state_attr(entity, 'temperature_unit'), 'forecast': f.rows}] %}
+          {% set ns.entries = ns.entries + [{'entity_id': entity, 'condition': states(entity), 'temperature': state_attr(entity, 'temperature'), 'humidity': state_attr(entity, 'humidity'), 'name': state_attr(entity, 'friendly_name'), 'pressure': state_attr(entity, 'pressure'), 'pressure_unit': state_attr(entity, 'pressure_unit'), 'wind_speed': state_attr(entity, 'wind_speed'), 'wind_unit': state_attr(entity, 'wind_speed_unit'), 'wind_bearing': state_attr(entity, 'wind_bearing'), 'unit': state_attr(entity, 'temperature_unit'), 'forecast': f.rows}] %}
         {% endfor %}
         {{ {'entries': ns.entries} | to_json }}
       on_success:
@@ -2111,6 +2215,13 @@ script:
             id(weather_humidity) = data["humidity"].isNull() ? NAN : data["humidity"].as<float>();
             id(weather_temperature_unit) = data["unit"].isNull() ? "" : data["unit"].as<std::string>();
             id(weather_kind) = "hourly";
+          id(weather_tab) = "hourly";
+          id(weather_location) = data["name"].isNull() ? id(weather_source) : data["name"].as<std::string>();
+            id(weather_pressure) = data["pressure"].isNull() ? NAN : data["pressure"].as<float>();
+            id(weather_pressure_unit) = data["pressure_unit"].isNull() ? "" : data["pressure_unit"].as<std::string>();
+            id(weather_wind_speed) = data["wind_speed"].isNull() ? NAN : data["wind_speed"].as<float>();
+            id(weather_wind_unit) = data["wind_unit"].isNull() ? "" : data["wind_unit"].as<std::string>();
+            id(weather_wind_bearing) = data["wind_bearing"].isNull() ? NAN : data["wind_bearing"].as<float>();
             auto describe = [](const std::string &v) -> std::string {
               if (v == "sunny") return "Soncno";
               if (v == "clear-night") return "Jasno";
@@ -2126,14 +2237,18 @@ script:
               if (v == "hail") return "Toca";
               return v;
             };
-            for (size_t i = 0; i < 3; ++i) {
-              if (i >= forecast.size()) { id(weather_forecast)[i] = "Ni napovedi"; continue; }
+            const char *week[] = {"Ned", "Pon", "Tor", "Sre", "Cet", "Pet", "Sob"};
+            const bool degrees = id(weather_temperature_unit).find("°") != std::string::npos;
+            for (size_t i = 0; i < 6; ++i) {
+              id(weather_day_headers)[i] = "--"; id(weather_day_conditions)[i].clear();
+              id(weather_day_high)[i] = "--"; id(weather_day_low)[i].clear();
+              if (i >= forecast.size()) continue;
               JsonObjectConst day = forecast[i];
-              std::string line = day["display_date"].as<std::string>() + "\n" + describe(day["condition"].as<std::string>());
-              if (!day["temperature"].isNull()) line += str_sprintf(false ? "\nMax %.0f " : "\n%.0f ", day["temperature"].as<float>()) + id(weather_temperature_unit);
-              if (!day["templow"].isNull()) line += str_sprintf("\nMin %.0f ", day["templow"].as<float>()) + id(weather_temperature_unit);
-              if (!day["precipitation_probability"].isNull()) line += str_sprintf("\nPadavine %.0f %%", day["precipitation_probability"].as<float>());
-              id(weather_forecast)[i] = line;
+              const int weekday = atoi(day["display_weekday"].as<std::string>().c_str());
+              id(weather_day_headers)[i] = false ? week[(weekday >= 0 && weekday < 7) ? weekday : 0] : day["display_date"].as<std::string>();
+              id(weather_day_conditions)[i] = day["condition"].as<std::string>();
+              if (!day["temperature"].isNull()) id(weather_day_high)[i] = str_sprintf("%.1f", day["temperature"].as<float>()) + (degrees ? "°" : "");
+              if (!day["templow"].isNull()) id(weather_day_low)[i] = str_sprintf("%.1f", day["templow"].as<float>()) + (degrees ? "°" : "");
             }
             id(weather_last_success) = millis();
             id(weather_status) = "Vir: " + id(weather_source) + (false ? " / dnevna napoved" : " / urna napoved");
@@ -2362,11 +2477,11 @@ lvgl:
         scrollable: false
         widgets:
         - label:
-            text: HP OUT
+            text: TČ
             x: 70
             y: 11
-            text_font: montserrat_16
-            text_color: 3718648
+            text_font: tc_name_font
+            text_color: 16747520
             gesture_bubble: true
             scrollable: false
         - label:
@@ -2374,7 +2489,7 @@ lvgl:
             x: 10
             y: 19
             text_font: mdi_48
-            text_color: 3718648
+            text_color: 16747520
             width: 52
             height: 54
             gesture_bubble: true
@@ -2385,7 +2500,7 @@ lvgl:
             y: 36
             text_font: montserrat_28
             id: hpout_label
-            text_color: 3718648
+            text_color: 16747520
             width: 154
             gesture_bubble: true
             scrollable: false
@@ -2408,7 +2523,7 @@ lvgl:
             x: 70
             y: 11
             text_font: montserrat_16
-            text_color: 16486972
+            text_color: 2201331
             gesture_bubble: true
             scrollable: false
         - label:
@@ -2416,7 +2531,7 @@ lvgl:
             x: 10
             y: 19
             text_font: mdi_48
-            text_color: 16486972
+            text_color: 2201331
             width: 52
             height: 54
             gesture_bubble: true
@@ -2427,7 +2542,7 @@ lvgl:
             y: 36
             text_font: montserrat_28
             id: dhw_label
-            text_color: 16486972
+            text_color: 2201331
             width: 154
             gesture_bubble: true
             scrollable: false
@@ -2478,7 +2593,7 @@ lvgl:
         id: graph_host
         x: 20
         y: 184
-        width: 510
+        width: 422
         height: 270
         bg_color: 1976635
         border_width: 0
@@ -2540,7 +2655,7 @@ lvgl:
         - label:
             text: -30 min
             text_font: montserrat_14
-            x: 238
+            x: 192
             y: 246
             text_color: 9741240
             gesture_bubble: true
@@ -2548,7 +2663,7 @@ lvgl:
         - label:
             text: zdaj
             text_font: montserrat_14
-            x: 457
+            x: 367
             y: 246
             text_color: 9741240
             gesture_bubble: true
@@ -2556,9 +2671,9 @@ lvgl:
         gesture_bubble: true
     - obj:
         id: settings_card
-        x: 548
+        x: 458
         y: 184
-        width: 232
+        width: 322
         height: 270
         pad_all: 0
         border_width: 0
@@ -2567,40 +2682,26 @@ lvgl:
         scrollable: false
         gesture_bubble: true
         widgets:
-        - button:
-            id: home_settings_button
-            x: 14
-            y: 8
-            width: 204
-            height: 32
-            pad_all: 0
-            border_width: 0
-            bg_color: 1976635
-            radius: 10
+        - label:
+            text: NULITE
+            x: 16
+            y: 12
+            text_font: montserrat_20
             scrollable: false
+            clickable: false
             gesture_bubble: true
-            on_click:
-            - script.execute: open_settings
-            widgets:
-            - label:
-                text: NULITE   >
-                x: 0
-                y: 5
-                text_font: montserrat_18
-                scrollable: false
-                gesture_bubble: true
-                width: 204
-                text_align: CENTER
+            width: 290
+            text_align: CENTER
         - button:
             id: home_power_strip
-            x: 14
+            x: 16
             y: 48
-            width: 96
-            height: 96
+            width: 128
+            height: 128
             pad_all: 0
             border_width: 0
-            bg_color: 3359061
             radius: 10
+            bg_color: 3359061
             scrollable: false
             gesture_bubble: true
             on_click:
@@ -2608,97 +2709,92 @@ lvgl:
             widgets:
             - label:
                 text: 󰐥
-                x: 22
-                y: 6
-                text_font: mdi_48
+                x: 28
+                y: 25
+                text_font: ui_mdi_72
                 scrollable: false
+                clickable: false
                 gesture_bubble: true
                 id: home_power_icon
-                width: 52
-                height: 54
-            - label:
-                text: --
-                x: 4
-                y: 68
-                text_font: montserrat_14
-                scrollable: false
-                gesture_bubble: true
-                id: home_nl_power
-                width: 88
-                text_align: CENTER
+                width: 72
+                height: 80
         - button:
             id: turbo_button
-            x: 122
+            x: 178
             y: 48
-            width: 96
-            height: 96
+            width: 128
+            height: 128
             pad_all: 0
             border_width: 0
-            bg_color: 3359061
             radius: 10
+            bg_color: 3359061
             scrollable: false
             gesture_bubble: true
             on_click:
             - script.execute: request_turbo
             widgets:
             - label:
+                text: 󱓞
+                x: 28
+                y: 8
+                text_font: ui_mdi_72
+                scrollable: false
+                clickable: false
+                gesture_bubble: true
+                id: turbo_icon
+                width: 72
+                height: 80
+            - label:
                 text: TURBO
                 x: 0
-                y: 23
-                text_font: montserrat_18
+                y: 96
+                text_font: montserrat_20
                 scrollable: false
+                clickable: false
                 gesture_bubble: true
                 id: turbo_title
-                width: 96
-                text_align: CENTER
-            - label:
-                text: --
-                x: 0
-                y: 66
-                text_font: montserrat_14
-                scrollable: false
-                gesture_bubble: true
-                id: turbo_label
-                width: 96
+                width: 128
                 text_align: CENTER
         - label:
             text: DELOVANJE
-            x: 14
-            y: 157
+            x: 16
+            y: 188
             text_font: montserrat_12
             scrollable: false
+            clickable: false
             gesture_bubble: true
             text_color: 9741240
         - label:
             text: --
-            x: 14
-            y: 175
+            x: 16
+            y: 204
             text_font: montserrat_14
             scrollable: false
+            clickable: false
             gesture_bubble: true
             id: home_current_mode
-            width: 204
-            height: 34
-            long_mode: WRAP
+            width: 290
+            height: 24
         - label:
             text: NASTAVLJEN REZIM
-            x: 14
-            y: 214
+            x: 16
+            y: 235
             text_font: montserrat_12
             scrollable: false
+            clickable: false
             gesture_bubble: true
             text_color: 9741240
         - label:
             text: --
-            x: 14
-            y: 232
+            x: 16
+            y: 251
             text_font: montserrat_14
             scrollable: false
+            clickable: false
             gesture_bubble: true
             id: home_requested_mode
-            width: 204
-            height: 34
-            long_mode: WRAP
+            width: 290
+            height: 18
     on_swipe_left:
     - lambda: !lambda |-
         lv_indev_wait_release(lv_indev_active());
@@ -2728,10 +2824,10 @@ lvgl:
         scrollable: false
     - button:
         id: settings_power_button
-        x: 548
-        y: 10
-        width: 232
-        height: 46
+        x: 146
+        y: 78
+        width: 236
+        height: 100
         pad_all: 0
         border_width: 0
         on_click:
@@ -2739,58 +2835,51 @@ lvgl:
         widgets:
         - label:
             text: 󰐥
-            x: 10
-            y: 8
-            text_font: mdi_30
+            x: 18
+            y: 25
+            text_font: mdi_48
+            scrollable: false
+            clickable: false
+            gesture_bubble: true
             id: settings_power_icon
-            text_color: 9741240
-            width: 32
-            height: 34
-            gesture_bubble: true
-            scrollable: false
+            width: 52
+            height: 54
         - label:
-            text: 'TC: NI PODATKA'
-            x: 46
-            y: 13
-            text_font: montserrat_16
-            id: settings_power_label
-            width: 178
-            gesture_bubble: true
+            text: VKLOP
+            x: 82
+            y: 38
+            text_font: montserrat_20
             scrollable: false
+            clickable: false
+            gesture_bubble: true
+            id: settings_power_label
+            width: 140
         bg_color: 3359061
         gesture_bubble: true
         scrollable: false
     - label:
         text: 'Nacin: --'
         x: 20
-        y: 73
-        text_font: montserrat_16
+        y: 50
+        text_font: montserrat_14
         id: settings_mode_label
         width: 760
         gesture_bubble: true
         scrollable: false
     - label:
-        text: REZIMI - VKLOP / IZKLOP
-        x: 20
-        y: 104
-        text_font: montserrat_14
-        text_color: 9741240
-        gesture_bubble: true
-        scrollable: false
-    - label:
         text: CILJNE TEMPERATURE
-        x: 456
-        y: 104
+        x: 532
+        y: 80
         text_font: montserrat_14
         text_color: 9741240
         gesture_bubble: true
         scrollable: false
     - obj:
         id: heating_settings_card
-        x: 456
-        y: 128
-        width: 324
-        height: 88
+        x: 532
+        y: 106
+        width: 248
+        height: 90
         bg_color: 1976635
         border_width: 0
         pad_all: 0
@@ -2802,36 +2891,37 @@ lvgl:
             x: 10
             y: 5
             text_font: mdi_30
-            text_color: 3718648
+            text_color: 16747520
             width: 32
             height: 34
             gesture_bubble: true
             scrollable: false
+            hidden: true
         - label:
             text: OGREVANJE
-            x: 48
-            y: 8
+            x: 12
+            y: 10
             text_font: montserrat_14
-            text_color: 3718648
+            text_color: 16747520
             gesture_bubble: true
             scrollable: false
         - label:
             text: 10-55 °C
-            x: 218
-            y: 9
+            x: 150
+            y: 10
             text_font: montserrat_12
             id: heating_range_label
-            width: 96
+            width: 88
             text_align: RIGHT
             text_color: 9741240
             gesture_bubble: true
             scrollable: false
         - button:
             id: heating_minus
-            x: 14
+            x: 10
             y: 37
-            width: 52
-            height: 42
+            width: 44
+            height: 44
             pad_all: 0
             border_width: 0
             on_click:
@@ -2849,20 +2939,20 @@ lvgl:
             scrollable: false
         - label:
             text: -- °C
-            x: 78
-            y: 41
-            text_font: montserrat_28
+            x: 60
+            y: 43
+            text_font: montserrat_24
             id: heating_target_label
-            width: 168
+            width: 126
             text_align: CENTER
             gesture_bubble: true
             scrollable: false
         - button:
             id: heating_plus
-            x: 258
+            x: 194
             y: 37
-            width: 52
-            height: 42
+            width: 44
+            height: 44
             pad_all: 0
             border_width: 0
             on_click:
@@ -2881,10 +2971,10 @@ lvgl:
         gesture_bubble: true
     - obj:
         id: dhw_settings_card
-        x: 456
-        y: 224
-        width: 324
-        height: 88
+        x: 532
+        y: 208
+        width: 248
+        height: 90
         bg_color: 1976635
         border_width: 0
         pad_all: 0
@@ -2896,36 +2986,37 @@ lvgl:
             x: 10
             y: 5
             text_font: mdi_30
-            text_color: 16486972
+            text_color: 2201331
             width: 32
             height: 34
             gesture_bubble: true
             scrollable: false
+            hidden: true
         - label:
             text: SANITARNA VODA
             x: 48
             y: 8
             text_font: montserrat_14
-            text_color: 16486972
+            text_color: 2201331
             gesture_bubble: true
             scrollable: false
         - label:
             text: 10-60 °C
-            x: 218
-            y: 9
+            x: 150
+            y: 10
             text_font: montserrat_12
             id: dhw_range_label
-            width: 96
+            width: 88
             text_align: RIGHT
             text_color: 9741240
             gesture_bubble: true
             scrollable: false
         - button:
             id: dhw_minus
-            x: 14
+            x: 10
             y: 37
-            width: 52
-            height: 42
+            width: 44
+            height: 44
             pad_all: 0
             border_width: 0
             on_click:
@@ -2943,20 +3034,20 @@ lvgl:
             scrollable: false
         - label:
             text: -- °C
-            x: 78
-            y: 41
-            text_font: montserrat_28
+            x: 60
+            y: 43
+            text_font: montserrat_24
             id: dhw_target_label
-            width: 168
+            width: 126
             text_align: CENTER
             gesture_bubble: true
             scrollable: false
         - button:
             id: dhw_plus
-            x: 258
+            x: 194
             y: 37
-            width: 52
-            height: 42
+            width: 44
+            height: 44
             pad_all: 0
             border_width: 0
             on_click:
@@ -2975,10 +3066,10 @@ lvgl:
         gesture_bubble: true
     - obj:
         id: cooling_settings_card
-        x: 456
-        y: 320
-        width: 324
-        height: 88
+        x: 532
+        y: 310
+        width: 248
+        height: 90
         bg_color: 1976635
         border_width: 0
         pad_all: 0
@@ -2995,31 +3086,32 @@ lvgl:
             height: 34
             gesture_bubble: true
             scrollable: false
+            hidden: true
         - label:
             text: HLAJENJE
-            x: 48
-            y: 8
+            x: 12
+            y: 10
             text_font: montserrat_14
             text_color: 10859772
             gesture_bubble: true
             scrollable: false
         - label:
             text: 10-25 °C
-            x: 218
-            y: 9
+            x: 150
+            y: 10
             text_font: montserrat_12
             id: cooling_range_label
-            width: 96
+            width: 88
             text_align: RIGHT
             text_color: 9741240
             gesture_bubble: true
             scrollable: false
         - button:
             id: cooling_minus
-            x: 14
+            x: 10
             y: 37
-            width: 52
-            height: 42
+            width: 44
+            height: 44
             pad_all: 0
             border_width: 0
             on_click:
@@ -3037,20 +3129,20 @@ lvgl:
             scrollable: false
         - label:
             text: -- °C
-            x: 78
-            y: 41
-            text_font: montserrat_28
+            x: 60
+            y: 43
+            text_font: montserrat_24
             id: cooling_target_label
-            width: 168
+            width: 126
             text_align: CENTER
             gesture_bubble: true
             scrollable: false
         - button:
             id: cooling_plus
-            x: 258
+            x: 194
             y: 37
-            width: 52
-            height: 42
+            width: 44
+            height: 44
             pad_all: 0
             border_width: 0
             on_click:
@@ -3120,9 +3212,9 @@ lvgl:
     - button:
         id: dhw_mode_button
         x: 20
-        y: 128
-        width: 202
-        height: 120
+        y: 190
+        width: 236
+        height: 100
         pad_all: 0
         border_width: 0
         bg_color: 3359061
@@ -3137,29 +3229,20 @@ lvgl:
         - label:
             text: DHW
             x: 0
-            y: 27
+            y: 38
             text_font: montserrat_20
             scrollable: false
+            clickable: false
             gesture_bubble: true
             id: dhw_mode_title
-            width: 202
-            text_align: CENTER
-        - label:
-            text: --
-            x: 0
-            y: 78
-            text_font: montserrat_18
-            scrollable: false
-            gesture_bubble: true
-            id: dhw_mode_label
-            width: 202
+            width: 236
             text_align: CENTER
     - button:
         id: gretje_button
-        x: 236
-        y: 128
-        width: 202
-        height: 120
+        x: 272
+        y: 190
+        width: 236
+        height: 100
         pad_all: 0
         border_width: 0
         bg_color: 3359061
@@ -3174,29 +3257,20 @@ lvgl:
         - label:
             text: GRETJE
             x: 0
-            y: 27
+            y: 38
             text_font: montserrat_20
             scrollable: false
+            clickable: false
             gesture_bubble: true
             id: gretje_title
-            width: 202
-            text_align: CENTER
-        - label:
-            text: --
-            x: 0
-            y: 78
-            text_font: montserrat_18
-            scrollable: false
-            gesture_bubble: true
-            id: gretje_label
-            width: 202
+            width: 236
             text_align: CENTER
     - button:
         id: hlajenje_button
         x: 20
-        y: 268
-        width: 202
-        height: 120
+        y: 302
+        width: 236
+        height: 100
         pad_all: 0
         border_width: 0
         bg_color: 3359061
@@ -3211,29 +3285,20 @@ lvgl:
         - label:
             text: HLAJENJE
             x: 0
-            y: 27
+            y: 38
             text_font: montserrat_20
             scrollable: false
+            clickable: false
             gesture_bubble: true
             id: hlajenje_title
-            width: 202
-            text_align: CENTER
-        - label:
-            text: --
-            x: 0
-            y: 78
-            text_font: montserrat_18
-            scrollable: false
-            gesture_bubble: true
-            id: hlajenje_label
-            width: 202
+            width: 236
             text_align: CENTER
     - button:
         id: nocno_button
-        x: 236
-        y: 268
-        width: 202
-        height: 120
+        x: 272
+        y: 302
+        width: 236
+        height: 100
         pad_all: 0
         border_width: 0
         bg_color: 3359061
@@ -3248,22 +3313,13 @@ lvgl:
         - label:
             text: NOCNO
             x: 0
-            y: 27
+            y: 38
             text_font: montserrat_20
             scrollable: false
+            clickable: false
             gesture_bubble: true
             id: nocno_title
-            width: 202
-            text_align: CENTER
-        - label:
-            text: --
-            x: 0
-            y: 78
-            text_font: montserrat_18
-            scrollable: false
-            gesture_bubble: true
-            id: nocno_label
-            width: 202
+            width: 236
             text_align: CENTER
     gesture_bubble: false
   - id: relay_page
@@ -3987,7 +4043,7 @@ lvgl:
         animation: MOVE_RIGHT
         time: 200ms
   - id: weather_page
-    bg_color: 1054759
+    bg_color: 1842204
     pad_all: 0
     scrollable: false
     gesture_bubble: false
@@ -3995,162 +4051,34 @@ lvgl:
     - label:
         text: VREMENSKA NAPOVED
         x: 20
-        y: 16
-        text_font: montserrat_24
-        gesture_bubble: true
+        y: 14
+        text_font: montserrat_20
         scrollable: false
-    - button:
-        id: weather_page_home
-        x: 644
-        y: 10
-        width: 136
-        height: 44
-        pad_all: 0
-        border_width: 0
+        clickable: false
         gesture_bubble: true
-        scrollable: false
-        on_click:
-        - lvgl.page.show: home_page
-        widgets:
-        - label:
-            text: OSNOVNO
-            align: CENTER
-            text_font: montserrat_16
     - label:
-        text: Cakam vremenske podatke
+        text: Dom
         x: 20
-        y: 72
-        text_font: montserrat_24
-        gesture_bubble: true
+        y: 44
+        text_font: montserrat_14
         scrollable: false
-        id: weather_now_label
-        width: 760
-        height: 64
-    - label:
-        text: Dnevna napoved
-        x: 20
-        y: 148
-        text_font: montserrat_18
+        clickable: false
         gesture_bubble: true
-        scrollable: false
+        id: weather_location_label
         text_color: 9741240
-        id: weather_heading_label
-    - obj:
-        x: 20
-        y: 184
-        width: 240
-        height: 204
-        pad_all: 0
-        radius: 10
-        bg_color: 1976635
-        border_width: 0
-        scrollable: false
-        gesture_bubble: true
-        widgets:
-        - label:
-            text: DAN 1
-            x: 12
-            y: 7
-            text_font: montserrat_14
-            gesture_bubble: true
-            scrollable: false
-            text_color: 9741240
-            id: forecast_title_0
-        - label:
-            text: --
-            x: 12
-            y: 29
-            text_font: montserrat_20
-            gesture_bubble: true
-            scrollable: false
-            id: forecast_label_0
-            width: 216
-            height: 170
-            long_mode: WRAP
-    - obj:
-        x: 280
-        y: 184
-        width: 240
-        height: 204
-        pad_all: 0
-        radius: 10
-        bg_color: 1976635
-        border_width: 0
-        scrollable: false
-        gesture_bubble: true
-        widgets:
-        - label:
-            text: DAN 2
-            x: 12
-            y: 7
-            text_font: montserrat_14
-            gesture_bubble: true
-            scrollable: false
-            text_color: 9741240
-            id: forecast_title_1
-        - label:
-            text: --
-            x: 12
-            y: 29
-            text_font: montserrat_20
-            gesture_bubble: true
-            scrollable: false
-            id: forecast_label_1
-            width: 216
-            height: 170
-            long_mode: WRAP
-    - obj:
-        x: 540
-        y: 184
-        width: 240
-        height: 204
-        pad_all: 0
-        radius: 10
-        bg_color: 1976635
-        border_width: 0
-        scrollable: false
-        gesture_bubble: true
-        widgets:
-        - label:
-            text: DAN 3
-            x: 12
-            y: 7
-            text_font: montserrat_14
-            gesture_bubble: true
-            scrollable: false
-            text_color: 9741240
-            id: forecast_title_2
-        - label:
-            text: --
-            x: 12
-            y: 29
-            text_font: montserrat_20
-            gesture_bubble: true
-            scrollable: false
-            id: forecast_label_2
-            width: 216
-            height: 170
-            long_mode: WRAP
-    - label:
-        text: Iskanje vremena v HA ...
-        x: 20
-        y: 405
-        text_font: montserrat_16
-        gesture_bubble: true
-        scrollable: false
-        id: weather_status_label
-        width: 590
-        height: 64
+        width: 480
     - button:
         id: weather_refresh
-        x: 644
-        y: 414
-        width: 136
-        height: 44
+        x: 532
+        y: 12
+        width: 96
+        height: 36
         pad_all: 0
         border_width: 0
-        gesture_bubble: true
+        radius: 10
+        bg_color: 1842204
         scrollable: false
+        gesture_bubble: true
         on_click:
         - lambda: !lambda |-
             if (!id(weather_pending)) id(weather_last_try) = 0;
@@ -4159,7 +4087,550 @@ lvgl:
         - label:
             text: OSVEZI
             align: CENTER
-            text_font: montserrat_16
+            text_font: montserrat_14
+    - button:
+        id: weather_page_home
+        x: 644
+        y: 12
+        width: 136
+        height: 36
+        pad_all: 0
+        border_width: 0
+        radius: 10
+        bg_color: 1842204
+        scrollable: false
+        gesture_bubble: true
+        on_click:
+        - lvgl.page.show: home_page
+        widgets:
+        - label:
+            text: OSNOVNO
+            align: CENTER
+            text_font: montserrat_14
+    - label:
+        text: 󰖙
+        x: 40
+        y: 65
+        text_font: ui_mdi_72
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        id: weather_sun_icon
+        text_color: 16374601
+        width: 80
+        height: 84
+        hidden: true
+    - label:
+        text: 󰖐
+        x: 22
+        y: 81
+        text_font: ui_mdi_72
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        id: weather_main_icon
+        text_color: 15857145
+        width: 80
+        height: 84
+    - label:
+        text: --
+        x: 124
+        y: 87
+        text_font: montserrat_24
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        id: weather_now_label
+        width: 450
+        height: 32
+    - label:
+        text: ''
+        x: 124
+        y: 125
+        text_font: montserrat_14
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        id: weather_updated_label
+        width: 440
+        text_color: 9741240
+    - label:
+        text: --
+        x: 588
+        y: 79
+        text_font: montserrat_36
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        id: weather_current_temp_label
+        width: 192
+        text_align: RIGHT
+    - label:
+        text: ''
+        x: 568
+        y: 125
+        text_font: montserrat_14
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        id: weather_range_label
+        width: 212
+        text_align: RIGHT
+        text_color: 9741240
+    - label:
+        text: 󰊚
+        x: 28
+        y: 166
+        text_font: weather_mdi_22
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        text_color: 6720179
+    - label:
+        text: Zracni tlak
+        x: 64
+        y: 168
+        text_font: montserrat_14
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        text_color: 13358561
+    - label:
+        text: --
+        x: 450
+        y: 168
+        text_font: montserrat_14
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        id: weather_pressure_label
+        width: 330
+        text_align: RIGHT
+    - label:
+        text: 󰖎
+        x: 28
+        y: 192
+        text_font: weather_mdi_22
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        text_color: 6720179
+    - label:
+        text: Vlaznost
+        x: 64
+        y: 194
+        text_font: montserrat_14
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        text_color: 13358561
+    - label:
+        text: --
+        x: 450
+        y: 194
+        text_font: montserrat_14
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        id: weather_humidity_label
+        width: 330
+        text_align: RIGHT
+    - label:
+        text: 󰖝
+        x: 28
+        y: 218
+        text_font: weather_mdi_22
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        text_color: 6720179
+    - label:
+        text: Veter
+        x: 64
+        y: 220
+        text_font: montserrat_14
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        text_color: 13358561
+    - label:
+        text: --
+        x: 450
+        y: 220
+        text_font: montserrat_14
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        id: weather_wind_label
+        width: 330
+        text_align: RIGHT
+    - label:
+        text: Napoved
+        x: 20
+        y: 245
+        text_font: montserrat_14
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        text_color: 13358561
+    - button:
+        id: weather_daily_tab
+        x: 20
+        y: 266
+        width: 370
+        height: 38
+        pad_all: 0
+        border_width: 0
+        radius: 0
+        bg_color: 1842204
+        scrollable: false
+        gesture_bubble: true
+        on_click:
+        - lambda: !lambda |-
+            id(weather_tab) = "daily";
+            if (!id(weather_pending)) id(weather_last_try) = 0;
+        - script.execute: fetch_weather
+        widgets:
+        - label:
+            id: weather_daily_tab_label
+            text: DNEVNO
+            align: CENTER
+            text_font: montserrat_14
+    - button:
+        id: weather_hourly_tab
+        x: 410
+        y: 266
+        width: 370
+        height: 38
+        pad_all: 0
+        border_width: 0
+        radius: 0
+        bg_color: 1842204
+        scrollable: false
+        gesture_bubble: true
+        on_click:
+        - lambda: !lambda |-
+            id(weather_tab) = "hourly";
+            if (!id(weather_pending)) id(weather_last_try) = 0;
+        - script.execute: fetch_weather
+        widgets:
+        - label:
+            id: weather_hourly_tab_label
+            text: URNO
+            align: CENTER
+            text_font: montserrat_14
+    - obj:
+        x: 20
+        y: 306
+        width: 760
+        height: 2
+        bg_color: 3815994
+        border_width: 0
+        clickable: false
+    - obj:
+        id: weather_tab_line
+        x: 20
+        y: 306
+        width: 370
+        height: 2
+        bg_color: 3844049
+        border_width: 0
+        clickable: false
+    - label:
+        text: --
+        x: 20
+        y: 321
+        text_font: montserrat_14
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        id: forecast_title_0
+        width: 112
+        text_align: CENTER
+        text_color: 13358561
+    - label:
+        text: 󰖐
+        x: 52
+        y: 345
+        text_font: weather_mdi_48
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        id: forecast_icon_0
+        width: 52
+        height: 52
+        text_color: 15857145
+    - label:
+        text: --
+        x: 20
+        y: 398
+        text_font: montserrat_20
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        id: forecast_high_0
+        width: 112
+        text_align: CENTER
+    - label:
+        text: ''
+        x: 20
+        y: 427
+        text_font: montserrat_14
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        id: forecast_low_0
+        width: 112
+        text_align: CENTER
+        text_color: 9741240
+    - label:
+        text: --
+        x: 146
+        y: 321
+        text_font: montserrat_14
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        id: forecast_title_1
+        width: 112
+        text_align: CENTER
+        text_color: 13358561
+    - label:
+        text: 󰖐
+        x: 178
+        y: 345
+        text_font: weather_mdi_48
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        id: forecast_icon_1
+        width: 52
+        height: 52
+        text_color: 15857145
+    - label:
+        text: --
+        x: 146
+        y: 398
+        text_font: montserrat_20
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        id: forecast_high_1
+        width: 112
+        text_align: CENTER
+    - label:
+        text: ''
+        x: 146
+        y: 427
+        text_font: montserrat_14
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        id: forecast_low_1
+        width: 112
+        text_align: CENTER
+        text_color: 9741240
+    - label:
+        text: --
+        x: 272
+        y: 321
+        text_font: montserrat_14
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        id: forecast_title_2
+        width: 112
+        text_align: CENTER
+        text_color: 13358561
+    - label:
+        text: 󰖐
+        x: 304
+        y: 345
+        text_font: weather_mdi_48
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        id: forecast_icon_2
+        width: 52
+        height: 52
+        text_color: 15857145
+    - label:
+        text: --
+        x: 272
+        y: 398
+        text_font: montserrat_20
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        id: forecast_high_2
+        width: 112
+        text_align: CENTER
+    - label:
+        text: ''
+        x: 272
+        y: 427
+        text_font: montserrat_14
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        id: forecast_low_2
+        width: 112
+        text_align: CENTER
+        text_color: 9741240
+    - label:
+        text: --
+        x: 398
+        y: 321
+        text_font: montserrat_14
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        id: forecast_title_3
+        width: 112
+        text_align: CENTER
+        text_color: 13358561
+    - label:
+        text: 󰖐
+        x: 430
+        y: 345
+        text_font: weather_mdi_48
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        id: forecast_icon_3
+        width: 52
+        height: 52
+        text_color: 15857145
+    - label:
+        text: --
+        x: 398
+        y: 398
+        text_font: montserrat_20
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        id: forecast_high_3
+        width: 112
+        text_align: CENTER
+    - label:
+        text: ''
+        x: 398
+        y: 427
+        text_font: montserrat_14
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        id: forecast_low_3
+        width: 112
+        text_align: CENTER
+        text_color: 9741240
+    - label:
+        text: --
+        x: 524
+        y: 321
+        text_font: montserrat_14
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        id: forecast_title_4
+        width: 112
+        text_align: CENTER
+        text_color: 13358561
+    - label:
+        text: 󰖐
+        x: 556
+        y: 345
+        text_font: weather_mdi_48
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        id: forecast_icon_4
+        width: 52
+        height: 52
+        text_color: 15857145
+    - label:
+        text: --
+        x: 524
+        y: 398
+        text_font: montserrat_20
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        id: forecast_high_4
+        width: 112
+        text_align: CENTER
+    - label:
+        text: ''
+        x: 524
+        y: 427
+        text_font: montserrat_14
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        id: forecast_low_4
+        width: 112
+        text_align: CENTER
+        text_color: 9741240
+    - label:
+        text: --
+        x: 650
+        y: 321
+        text_font: montserrat_14
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        id: forecast_title_5
+        width: 112
+        text_align: CENTER
+        text_color: 13358561
+    - label:
+        text: 󰖐
+        x: 682
+        y: 345
+        text_font: weather_mdi_48
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        id: forecast_icon_5
+        width: 52
+        height: 52
+        text_color: 15857145
+    - label:
+        text: --
+        x: 650
+        y: 398
+        text_font: montserrat_20
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        id: forecast_high_5
+        width: 112
+        text_align: CENTER
+    - label:
+        text: ''
+        x: 650
+        y: 427
+        text_font: montserrat_14
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        id: forecast_low_5
+        width: 112
+        text_align: CENTER
+        text_color: 9741240
+    - label:
+        text: ''
+        x: 20
+        y: 457
+        text_font: montserrat_12
+        scrollable: false
+        clickable: false
+        gesture_bubble: true
+        id: weather_status_label
+        width: 760
+        height: 18
+        text_color: 9741240
+        long_mode: SCROLL_CIRCULAR
     on_load:
     - script.execute: fetch_weather
     on_swipe_left:
@@ -4278,6 +4749,60 @@ font:
   bpp: 4
   glyphs:
   - 0123456789.-
+- file: https://raw.githubusercontent.com/Templarian/MaterialDesign-Webfont/v7.4.47/fonts/materialdesignicons-webfont.ttf
+  id: ui_mdi_72
+  size: 72
+  bpp: 4
+  glyphs:
+  - 󰖞
+  - 󰐥
+  - 󰖐
+  - 󰖑
+  - 󰖒
+  - 󰖓
+  - 󰖔
+  - 󰖕
+  - 󰖖
+  - 󰖗
+  - 󰖘
+  - 󰖙
+  - 󱓞
+  - 󰖝
+  - 󰙾
+  - 󰙿
+- file: https://raw.githubusercontent.com/Templarian/MaterialDesign-Webfont/v7.4.47/fonts/materialdesignicons-webfont.ttf
+  id: weather_mdi_48
+  size: 48
+  bpp: 4
+  glyphs:
+  - 󰖞
+  - 󰖐
+  - 󰖑
+  - 󰖒
+  - 󰖓
+  - 󰖔
+  - 󰖕
+  - 󰖖
+  - 󰖗
+  - 󰖘
+  - 󰖙
+  - 󰖝
+  - 󰙾
+  - 󰙿
+- file: https://raw.githubusercontent.com/Templarian/MaterialDesign-Webfont/v7.4.47/fonts/materialdesignicons-webfont.ttf
+  id: weather_mdi_22
+  size: 22
+  bpp: 4
+  glyphs:
+  - 󰊚
+  - 󰖎
+  - 󰖝
+- file: gfonts://Roboto
+  id: tc_name_font
+  size: 16
+  bpp: 4
+  glyphs:
+  - TČ
 time:
 - platform: homeassistant
   id: ha_clock
