@@ -13,14 +13,19 @@
 # Pretoki N-Q so podatki Nulite, ne dodatni zunanji merilniki pretoka.
 # Osnovno <-> releji <-> diagnostika <-> vreme s podrsanjem.
 # Nastavitve samo s klikom na polje NULITE; SAVE poslje spremembe, EXIT jih zavrze.
-# Po 30 s brez dotika vrnitev domov in zavrzenje neshranjenih sprememb.
+# Nastavitve po 30 s brez dotika vrnejo domov.
+# Po 3 min brez dotika: premikajoca ura/datum. Po 15 min od zadnjega dotika: osvetlitev OFF, LVGL pause.
+# Kratek dotik ure/teme: samo ura za 5 min, potem OFF. Dvojni dotik (450 ms) ali drzanje 1 s: nastavitve.
+# Prebujanje ne posilja ukazov Nulite. ESP32/HA, graf in varnostne povezave ostanejo aktivni.
+# Ura: HA + SNTP, Europe/Ljubljana (samodejna menjava zimskega/poletnega casa).
 # Med SAVE se vrnitev odlozi do konca zapisovanja; delnega zapisa HA ni mogoce razveljaviti.
 # Graf 60 min: 121 vzorcev / 30 s v RAM, po ponovnem zagonu se polni na novo.
 # Stanja relejev so ukazi, ne potrjeni polozaji ventilov.
 # V HA pri zaslonu omogoci Allow the device to perform Home Assistant actions.
-# VREME: vremenske entitete v prilogi ni. weather.forecast_home je PRIMER!
-# Nastavi weather_entity na obstojeco HA weather entiteto z dnevno napovedjo.
-# Vreme potrebuje internet na HA; zaslon dobi napoved prek lokalne povezave HA.
+# VREME: prazen weather_entity pomeni samodejno iskanje HA vremenskih virov.
+# En vir se uporabi sam; pri vec virih v weather_entity vpisi obstojeci weather.xxx.
+# Ce v HA ni weather entitete, dodaj npr. Met.no. Brez vira vremenskih podatkov ni.
+# Najprej dnevna napoved, ob nedostopnosti urna. Trenutno vreme in napoved sta iz istega vira.
 # Zahtevan ESPHome 2026.9.1 ali novejsi. LCD reset EXIO3, osvetlitev EXIO2, dotik EXIO1.
 
 substitutions:
@@ -53,12 +58,17 @@ substitutions:
   rs485_connection_entity: binary_sensor.nlw_w_rs485_pov
   geo_flow_entity: sensor.nlw_n_q_voda_zun
   ac_flow_entity: sensor.nlw_n_q_voda_not
-  weather_entity: weather.forecast_home
+  weather_entity: ''
   turbo_entity: switch.nlw_w_turbo_vkl
   dhw_mode_entity: switch.nlw_w_rez_dhw
   gretje_entity: switch.nlw_w_rez_gretje
   hlajenje_entity: switch.nlw_w_rez_hlajenje
   nocno_entity: switch.nlw_w_rez_nocno
+  screensaver_after_ms: '180000'
+  display_off_after_ms: '900000'
+  clock_wake_ms: '300000'
+  clock_long_press_ms: '1000'
+  clock_double_tap_ms: '450'
 esphome:
   name: nl-zaslon
   friendly_name: NL Zaslon
@@ -68,6 +78,8 @@ esphome:
   on_boot:
   - priority: -100
     then:
+    - lambda: !lambda |-
+        id(last_user_activity) = millis();
     - wait_until:
         condition:
           api.connected:
@@ -179,6 +191,56 @@ touchscreen:
     ch422g: io_expander
     number: 1
     mode: OUTPUT
+  on_touch:
+  - lambda: !lambda |2
+
+      const uint32_t now = millis();
+      id(panel_touch_down) = true;
+      id(last_user_activity) = now;
+      id(clock_touch_session) = id(screen_mode) != 0;
+      id(clock_touch_moved) = touches.size() != 1;
+      id(clock_long_opened) = false;
+      id(clock_press_started) = now;
+      id(clock_second_tap) = id(clock_touch_session) && id(clock_last_short_release) != 0 &&
+        (now - id(clock_last_short_release) <= ${clock_double_tap_ms}UL);
+      if (id(clock_touch_session)) {
+        id(clock_manual) = true;
+        id(clock_wake_started) = now;
+      }
+  - if:
+      condition:
+        lambda: !lambda |-
+          return id(clock_touch_session);
+      then:
+      - script.execute: show_clock
+  on_update:
+  - lambda: !lambda |2
+
+      id(last_user_activity) = millis();
+      if (touches.size() > 1) id(clock_touch_moved) = true;
+      for (const auto &p : touches) {
+        if (p.state <= 2 && (abs(p.x - p.x_org) > 40 || abs(p.y - p.y_org) > 40)) id(clock_touch_moved) = true;
+      }
+  on_release:
+  - lambda: !lambda |-
+      id(panel_touch_down) = false;
+      id(last_user_activity) = millis();
+  - if:
+      condition:
+        lambda: !lambda |-
+          return id(clock_touch_session) && !id(clock_touch_moved) && !id(clock_long_opened);
+      then:
+      - if:
+          condition:
+            lambda: !lambda |-
+              return millis() - id(clock_press_started) >= ${clock_long_press_ms}UL || id(clock_second_tap);
+          then:
+          - script.execute: clock_open_settings
+          else:
+          - lambda: !lambda |-
+              id(clock_last_short_release) = millis();
+  - lambda: !lambda |-
+      id(clock_touch_session) = false;
 sensor:
 - platform: homeassistant
   id: t_hpout
@@ -223,16 +285,6 @@ sensor:
 - platform: homeassistant
   id: diag_ac_flow
   entity_id: ${ac_flow_entity}
-  internal: true
-- platform: homeassistant
-  id: weather_temperature
-  entity_id: ${weather_entity}
-  attribute: temperature
-  internal: true
-- platform: homeassistant
-  id: weather_humidity
-  entity_id: ${weather_entity}
-  attribute: humidity
   internal: true
 text_sensor:
 - platform: homeassistant
@@ -306,15 +358,6 @@ text_sensor:
 - platform: homeassistant
   id: diag_rs485
   entity_id: ${rs485_connection_entity}
-  internal: true
-- platform: homeassistant
-  id: weather_condition
-  entity_id: ${weather_entity}
-  internal: true
-- platform: homeassistant
-  id: weather_temperature_unit
-  entity_id: ${weather_entity}
-  attribute: temperature_unit
   internal: true
 - platform: homeassistant
   id: turbo_state
@@ -451,7 +494,7 @@ globals:
   restore_value: false
 - id: weather_status
   type: std::string
-  initial_value: '"Nastavi weather_entity na vrhu kode."'
+  initial_value: '"Cakam vremenski vir v HA."'
   restore_value: false
 - id: weather_forecast
   type: std::array<std::string, 3>
@@ -526,6 +569,82 @@ globals:
   initial_value: 'false'
   restore_value: false
 - id: turbo_target
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: screen_mode
+  type: uint8_t
+  initial_value: '0'
+  restore_value: false
+- id: last_user_activity
+  type: uint32_t
+  initial_value: '0'
+  restore_value: false
+- id: clock_manual
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: clock_wake_started
+  type: uint32_t
+  initial_value: '0'
+  restore_value: false
+- id: panel_touch_down
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: clock_touch_session
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: clock_touch_moved
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: clock_long_opened
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: clock_press_started
+  type: uint32_t
+  initial_value: '0'
+  restore_value: false
+- id: clock_last_short_release
+  type: uint32_t
+  initial_value: '0'
+  restore_value: false
+- id: clock_second_tap
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: weather_temperature
+  type: float
+  initial_value: NAN
+  restore_value: false
+- id: weather_humidity
+  type: float
+  initial_value: NAN
+  restore_value: false
+- id: weather_condition
+  type: std::string
+  initial_value: '""'
+  restore_value: false
+- id: weather_temperature_unit
+  type: std::string
+  initial_value: '""'
+  restore_value: false
+- id: weather_source
+  type: std::string
+  initial_value: '""'
+  restore_value: false
+- id: weather_kind
+  type: std::string
+  initial_value: '"daily"'
+  restore_value: false
+- id: weather_pending
+  type: bool
+  initial_value: 'false'
+  restore_value: false
+- id: weather_retry_hourly
   type: bool
   initial_value: 'false'
   restore_value: false
@@ -735,12 +854,12 @@ script:
         if (s == "hail") return "Toca";
         return s;
       };
-      std::string unit = known(id(weather_temperature_unit).state) ? id(weather_temperature_unit).state : "";
+      std::string unit = known(id(weather_temperature_unit)) ? id(weather_temperature_unit) : "";
       std::string now = "Ni vremenskih podatkov";
-      if (known(id(weather_condition).state)) {
-        now = condition(id(weather_condition).state);
-        if (std::isfinite(id(weather_temperature).state)) now += str_sprintf("  %.1f ", id(weather_temperature).state) + unit;
-        if (std::isfinite(id(weather_humidity).state)) now += str_sprintf("  Vlaga %.0f %%", id(weather_humidity).state);
+      if (known(id(weather_condition))) {
+        now = condition(id(weather_condition));
+        if (std::isfinite(id(weather_temperature))) now += str_sprintf("  %.1f ", id(weather_temperature)) + unit;
+        if (std::isfinite(id(weather_humidity))) now += str_sprintf("  Vlaga %.0f %%", id(weather_humidity));
       }
       text(id(weather_now_label), now);
       lv_obj_t *forecast_labels[] = {id(forecast_label_0), id(forecast_label_1), id(forecast_label_2)};
@@ -760,6 +879,11 @@ script:
       disabled(id(home_settings_button), id(turbo_busy) || id(save_busy));
       disabled(id(turbo_confirm_on), !turbo_known || id(turbo_busy) || id(save_busy));
       disabled(id(turbo_confirm_off), !turbo_known || id(turbo_busy) || id(save_busy));
+
+      lv_label_set_text(id(weather_heading_label), id(weather_kind) == "hourly" ? "Urna napoved" : "Dnevna napoved");
+      lv_obj_t *day_titles[] = {id(forecast_title_0), id(forecast_title_1), id(forecast_title_2)};
+      for (int i = 0; i < 3; ++i) lv_label_set_text(day_titles[i], str_sprintf(id(weather_kind) == "hourly" ? "URA %d" : "DAN %d", i+1).c_str());
+      disabled(id(weather_refresh), id(weather_pending));
   - if:
       condition:
         lambda: !lambda |-
@@ -778,6 +902,10 @@ script:
         lambda: !lambda |-
           return !id(save_busy) && !id(turbo_busy);
       then:
+      - lambda: !lambda |-
+          id(screen_mode) = 0;
+          id(clock_manual) = false;
+          id(last_user_activity) = millis();
       - lambda: !lambda |-
           id(settings_active) = true;
           id(settings_status).clear();
@@ -1666,62 +1794,13 @@ script:
   - if:
       condition:
         lambda: !lambda |-
-          return id(panel_api).is_connected_with_state_subscription() && (id(weather_last_try) == 0 || millis() - id(weather_last_try) >= 60000UL);
+          return id(panel_api).is_connected_with_state_subscription() && !id(weather_pending) && (id(weather_last_try) == 0 || millis() - id(weather_last_try) >= 60000UL);
       then:
       - lambda: !lambda |-
           id(weather_last_try) = millis();
+          id(weather_pending) = true;
           id(weather_status) = "Pridobivam napoved ...";
-      - homeassistant.action:
-          action: weather.get_forecasts
-          data:
-            entity_id: ${weather_entity}
-            type: daily
-          capture_response: true
-          on_success:
-          - lambda: !lambda |2
-
-              JsonArrayConst forecast = response["response"]["${weather_entity}"]["forecast"].as<JsonArrayConst>();
-              if (forecast.isNull() || forecast.size() == 0) {
-                id(weather_status) = "Ponudnik ne vraca dnevne napovedi.";
-                id(weather_forecast).fill("--");
-                return;
-              }
-              auto condition = [](std::string s) -> std::string {
-                if (s == "sunny") return "Soncno";
-                if (s == "cloudy") return "Oblacno";
-                if (s == "partlycloudy") return "Delno oblacno";
-                if (s == "rainy") return "Dez";
-                if (s == "pouring") return "Mocan dez";
-                if (s == "snowy") return "Sneg";
-                if (s == "snowy-rainy") return "Dez in sneg";
-                if (s == "fog") return "Megla";
-                if (s == "lightning" || s == "lightning-rainy") return "Nevihte";
-                if (s == "windy" || s == "windy-variant") return "Vetrovno";
-                if (s == "hail") return "Toca";
-                if (s == "clear-night") return "Jasno";
-                return s;
-              };
-              for (size_t i = 0; i < 3; ++i) {
-                if (i >= forecast.size()) { id(weather_forecast)[i] = "Ni napovedi"; continue; }
-                JsonObjectConst day = forecast[i];
-                std::string date = day["datetime"].as<std::string>();
-                if (date.size() >= 10) date = date.substr(8,2) + "." + date.substr(5,2) + ".";
-                std::string line = date + "\n" + condition(day["condition"].as<std::string>());
-                std::string unit = id(weather_temperature_unit).state;
-                if (unit == "unknown" || unit == "unavailable") unit.clear();
-                if (!day["temperature"].isNull()) line += str_sprintf("\nMax %.0f ", day["temperature"].as<float>()) + unit;
-                if (!day["templow"].isNull()) line += str_sprintf("\nMin %.0f ", day["templow"].as<float>()) + unit;
-                if (!day["precipitation_probability"].isNull()) line += str_sprintf("\nPadavine %.0f %%", day["precipitation_probability"].as<float>());
-                id(weather_forecast)[i] = line;
-              }
-              id(weather_last_success) = millis();
-              id(weather_status) = "Dnevna napoved prek HA. Osvezitev na 10 min.";
-          - script.execute: refresh_ui
-          on_error:
-          - lambda: !lambda |-
-              id(weather_status) = "Napoved ni dosegljiva. Preveri weather_entity in dovoljenje HA.";
-              id(weather_forecast).fill("--");
-          - script.execute: refresh_ui
+      - script.execute: request_weather_daily
 - id: edit_mode_switch
   mode: single
   parameters:
@@ -1824,6 +1903,287 @@ script:
       - script.execute: refresh_ui
       else:
       - lvgl.widget.show: turbo_error_dialog
+- id: update_clock
+  mode: single
+  then:
+  - lambda: !lambda |2
+
+      auto now = id(ha_clock).now();
+      const std::string time_text = now.is_valid() ? now.strftime("%H:%M") : "--:--";
+      const std::string date_text = now.is_valid() ? now.strftime("%d.%m.%y") : "--.--.--";
+      if (time_text != lv_label_get_text(id(clock_time_label))) lv_label_set_text(id(clock_time_label), time_text.c_str());
+      if (date_text != lv_label_get_text(id(clock_date_label))) lv_label_set_text(id(clock_date_label), date_text.c_str());
+      const uint8_t phase = (millis() / 30000UL) % 6;
+      const int16_t x[] = {40,200,120,220,60,160};
+      const int16_t y[] = {40,150,240,100,220,170};
+      lv_obj_set_pos(id(clock_box), x[phase], y[phase]);
+- id: show_clock
+  mode: single
+  then:
+  - lambda: !lambda |-
+      id(screen_mode) = 1;
+  - lvgl.widget.hide: &id001
+    - confirm_power_on
+    - confirm_power_off
+    - turbo_on_dialog
+    - turbo_off_dialog
+    - turbo_error_dialog
+  - lvgl.resume: {}
+  - lvgl.page.show: clock_page
+  - script.execute: update_clock
+  - switch.turn_on: lcd_backlight
+- id: sleep_panel
+  mode: single
+  then:
+  - lvgl.widget.hide: *id001
+  - lvgl.page.show: clock_page
+  - lambda: !lambda |-
+      id(screen_mode) = 2;
+      id(clock_last_short_release) = 0;
+  - lvgl.pause: {}
+  - switch.turn_off: lcd_backlight
+- id: clock_open_settings
+  mode: single
+  then:
+  - if:
+      condition:
+        lambda: !lambda |-
+          return !(id(save_busy) || id(turbo_busy));
+      then:
+      - lambda: !lambda |2
+
+          // Discard the opening gesture before presenting any control buttons.
+          for (lv_indev_t *d = lv_indev_get_next(nullptr); d != nullptr; d = lv_indev_get_next(d)) lv_indev_wait_release(d);
+          id(clock_long_opened) = true;
+          id(clock_last_short_release) = 0;
+          id(clock_second_tap) = false;
+          id(screen_mode) = 0;
+          id(clock_manual) = false;
+          id(last_user_activity) = millis();
+      - lvgl.resume: {}
+      - switch.turn_on: lcd_backlight
+      - script.execute: open_settings
+- id: request_weather_daily
+  mode: single
+  then:
+  - homeassistant.action:
+      action: weather.get_forecasts
+      data:
+        type: daily
+      data_template:
+        entity_id: |-
+          {% set configured = '${weather_entity}' %}
+          {% set sources = states.weather | map(attribute='entity_id') | list %}
+          {{ configured if configured in sources else sources | join(',') }}
+      capture_response: true
+      response_template: |-
+        {% set ns = namespace(entries=[]) %}
+        {% for entity, result in response.items() %}
+          {% set f = namespace(rows=[]) %}
+          {% for day in result.get('forecast', [])[:3] %}
+            {% set stamp = as_timestamp(day.get('datetime'), 0) %}
+            {% set row = dict(day, display_date=stamp | timestamp_custom('%d.%m.', true)) %}
+            {% set f.rows = f.rows + [row] %}
+          {% endfor %}
+          {% set ns.entries = ns.entries + [{'entity_id': entity, 'condition': states(entity), 'temperature': state_attr(entity, 'temperature'), 'humidity': state_attr(entity, 'humidity'), 'unit': state_attr(entity, 'temperature_unit'), 'forecast': f.rows}] %}
+        {% endfor %}
+        {{ {'entries': ns.entries} | to_json }}
+      on_success:
+      - lambda: !lambda |2
+
+          id(weather_retry_hourly) = false;
+          auto process = [&](JsonObjectConst root) {
+            JsonArrayConst entries = root["entries"].as<JsonArrayConst>();
+            if (entries.size() != 1) {
+              id(weather_status) = entries.size() == 0 ? "V HA ni vremenskega vira. Dodaj integracijo Met.no." : "Vec vremenskih virov. Nastavi weather_entity: ";
+              for (JsonObjectConst entry : entries) id(weather_status) += entry["entity_id"].as<std::string>() + " ";
+              id(weather_pending) = false;
+              return;
+            }
+            JsonObjectConst data = entries[0];
+            JsonArrayConst forecast = data["forecast"].as<JsonArrayConst>();
+            if (forecast.size() == 0) {
+              id(weather_retry_hourly) = true;
+              if (!id(weather_retry_hourly)) { id(weather_status) = "Vremenski vir ne vraca napovedi."; id(weather_pending) = false; }
+              return;
+            }
+            id(weather_source) = data["entity_id"].as<std::string>();
+            id(weather_condition) = data["condition"].as<std::string>();
+            id(weather_temperature) = data["temperature"].isNull() ? NAN : data["temperature"].as<float>();
+            id(weather_humidity) = data["humidity"].isNull() ? NAN : data["humidity"].as<float>();
+            id(weather_temperature_unit) = data["unit"].isNull() ? "" : data["unit"].as<std::string>();
+            id(weather_kind) = "daily";
+            auto describe = [](const std::string &v) -> std::string {
+              if (v == "sunny") return "Soncno";
+              if (v == "clear-night") return "Jasno";
+              if (v == "partlycloudy") return "Delno oblacno";
+              if (v == "cloudy") return "Oblacno";
+              if (v == "rainy") return "Dez";
+              if (v == "pouring") return "Mocan dez";
+              if (v == "snowy") return "Sneg";
+              if (v == "snowy-rainy") return "Dez in sneg";
+              if (v == "fog") return "Megla";
+              if (v == "lightning" || v == "lightning-rainy") return "Nevihte";
+              if (v == "windy" || v == "windy-variant") return "Vetrovno";
+              if (v == "hail") return "Toca";
+              return v;
+            };
+            for (size_t i = 0; i < 3; ++i) {
+              if (i >= forecast.size()) { id(weather_forecast)[i] = "Ni napovedi"; continue; }
+              JsonObjectConst day = forecast[i];
+              std::string line = day["display_date"].as<std::string>() + "\n" + describe(day["condition"].as<std::string>());
+              if (!day["temperature"].isNull()) line += str_sprintf(true ? "\nMax %.0f " : "\n%.0f ", day["temperature"].as<float>()) + id(weather_temperature_unit);
+              if (!day["templow"].isNull()) line += str_sprintf("\nMin %.0f ", day["templow"].as<float>()) + id(weather_temperature_unit);
+              if (!day["precipitation_probability"].isNull()) line += str_sprintf("\nPadavine %.0f %%", day["precipitation_probability"].as<float>());
+              id(weather_forecast)[i] = line;
+            }
+            id(weather_last_success) = millis();
+            id(weather_status) = "Vir: " + id(weather_source) + (true ? " / dnevna napoved" : " / urna napoved");
+            id(weather_pending) = false;
+          };
+          JsonVariantConst payload = response["response"];
+          if (payload.is<JsonObjectConst>()) process(payload.as<JsonObjectConst>());
+          else if (payload.is<const char *>()) {
+            if (!json::parse_json(payload.as<std::string>(), [&](JsonObject root) -> bool { process(root); return true; })) {
+              id(weather_status) = "Neveljaven odgovor vremena iz HA.";
+              id(weather_pending) = false;
+            }
+          } else {
+            id(weather_status) = "HA ni vrnil podatkov vremena.";
+            id(weather_pending) = false;
+          }
+      - script.execute: refresh_ui
+      - if:
+          condition:
+            lambda: !lambda |-
+              return id(weather_retry_hourly);
+          then:
+          - script.execute: request_weather_hourly
+      on_error:
+      - script.execute: request_weather_hourly
+- id: request_weather_hourly
+  mode: single
+  then:
+  - homeassistant.action:
+      action: weather.get_forecasts
+      data:
+        type: hourly
+      data_template:
+        entity_id: |-
+          {% set configured = '${weather_entity}' %}
+          {% set sources = states.weather | map(attribute='entity_id') | list %}
+          {{ configured if configured in sources else sources | join(',') }}
+      capture_response: true
+      response_template: |-
+        {% set ns = namespace(entries=[]) %}
+        {% for entity, result in response.items() %}
+          {% set f = namespace(rows=[]) %}
+          {% for day in result.get('forecast', [])[:3] %}
+            {% set stamp = as_timestamp(day.get('datetime'), 0) %}
+            {% set row = dict(day, display_date=stamp | timestamp_custom('%d.%m. %H:%M', true)) %}
+            {% set f.rows = f.rows + [row] %}
+          {% endfor %}
+          {% set ns.entries = ns.entries + [{'entity_id': entity, 'condition': states(entity), 'temperature': state_attr(entity, 'temperature'), 'humidity': state_attr(entity, 'humidity'), 'unit': state_attr(entity, 'temperature_unit'), 'forecast': f.rows}] %}
+        {% endfor %}
+        {{ {'entries': ns.entries} | to_json }}
+      on_success:
+      - lambda: !lambda |2
+
+          id(weather_retry_hourly) = false;
+          auto process = [&](JsonObjectConst root) {
+            JsonArrayConst entries = root["entries"].as<JsonArrayConst>();
+            if (entries.size() != 1) {
+              id(weather_status) = entries.size() == 0 ? "V HA ni vremenskega vira. Dodaj integracijo Met.no." : "Vec vremenskih virov. Nastavi weather_entity: ";
+              for (JsonObjectConst entry : entries) id(weather_status) += entry["entity_id"].as<std::string>() + " ";
+              id(weather_pending) = false;
+              return;
+            }
+            JsonObjectConst data = entries[0];
+            JsonArrayConst forecast = data["forecast"].as<JsonArrayConst>();
+            if (forecast.size() == 0) {
+              id(weather_retry_hourly) = false;
+              if (!id(weather_retry_hourly)) { id(weather_status) = "Vremenski vir ne vraca napovedi."; id(weather_pending) = false; }
+              return;
+            }
+            id(weather_source) = data["entity_id"].as<std::string>();
+            id(weather_condition) = data["condition"].as<std::string>();
+            id(weather_temperature) = data["temperature"].isNull() ? NAN : data["temperature"].as<float>();
+            id(weather_humidity) = data["humidity"].isNull() ? NAN : data["humidity"].as<float>();
+            id(weather_temperature_unit) = data["unit"].isNull() ? "" : data["unit"].as<std::string>();
+            id(weather_kind) = "hourly";
+            auto describe = [](const std::string &v) -> std::string {
+              if (v == "sunny") return "Soncno";
+              if (v == "clear-night") return "Jasno";
+              if (v == "partlycloudy") return "Delno oblacno";
+              if (v == "cloudy") return "Oblacno";
+              if (v == "rainy") return "Dez";
+              if (v == "pouring") return "Mocan dez";
+              if (v == "snowy") return "Sneg";
+              if (v == "snowy-rainy") return "Dez in sneg";
+              if (v == "fog") return "Megla";
+              if (v == "lightning" || v == "lightning-rainy") return "Nevihte";
+              if (v == "windy" || v == "windy-variant") return "Vetrovno";
+              if (v == "hail") return "Toca";
+              return v;
+            };
+            for (size_t i = 0; i < 3; ++i) {
+              if (i >= forecast.size()) { id(weather_forecast)[i] = "Ni napovedi"; continue; }
+              JsonObjectConst day = forecast[i];
+              std::string line = day["display_date"].as<std::string>() + "\n" + describe(day["condition"].as<std::string>());
+              if (!day["temperature"].isNull()) line += str_sprintf(false ? "\nMax %.0f " : "\n%.0f ", day["temperature"].as<float>()) + id(weather_temperature_unit);
+              if (!day["templow"].isNull()) line += str_sprintf("\nMin %.0f ", day["templow"].as<float>()) + id(weather_temperature_unit);
+              if (!day["precipitation_probability"].isNull()) line += str_sprintf("\nPadavine %.0f %%", day["precipitation_probability"].as<float>());
+              id(weather_forecast)[i] = line;
+            }
+            id(weather_last_success) = millis();
+            id(weather_status) = "Vir: " + id(weather_source) + (false ? " / dnevna napoved" : " / urna napoved");
+            id(weather_pending) = false;
+          };
+          JsonVariantConst payload = response["response"];
+          if (payload.is<JsonObjectConst>()) process(payload.as<JsonObjectConst>());
+          else if (payload.is<const char *>()) {
+            if (!json::parse_json(payload.as<std::string>(), [&](JsonObject root) -> bool { process(root); return true; })) {
+              id(weather_status) = "Neveljaven odgovor vremena iz HA.";
+              id(weather_pending) = false;
+            }
+          } else {
+            id(weather_status) = "HA ni vrnil podatkov vremena.";
+            id(weather_pending) = false;
+          }
+      - script.execute: refresh_ui
+      on_error:
+      - lambda: !lambda |-
+          id(weather_pending) = false;
+          id(weather_status) = "Vreme ni dosegljivo. Preveri weather entiteto v HA in dovoljenje dejanj.";
+      - script.execute: refresh_ui
+- id: manage_screen
+  mode: single
+  then:
+  - lambda: !lambda |2
+
+      const uint32_t now = millis();
+      if (id(weather_pending) && now - id(weather_last_try) > 30000UL) {
+        id(weather_pending) = false;
+        id(weather_status) = "HA ni odgovoril na poizvedbo vremena.";
+      }
+      if (id(panel_touch_down) && id(clock_touch_session) && !id(clock_touch_moved) && !id(clock_long_opened) &&
+          now - id(clock_press_started) >= ${clock_long_press_ms}UL) {
+        id(clock_open_settings).execute();
+        return;
+      }
+      if (id(panel_touch_down) || id(save_busy) || id(turbo_busy)) return;
+      const uint32_t inactive = now - id(last_user_activity);
+      if (id(screen_mode) == 0 && inactive >= ${screensaver_after_ms}UL) {
+        id(settings_active) = false;
+        id(dirty_heating) = id(dirty_dhw) = id(dirty_cooling) = id(dirty_power) = false;
+        id(dirty_dhw_mode) = id(dirty_gretje) = id(dirty_hlajenje) = id(dirty_nocno) = false;
+        id(clock_manual) = false;
+        id(show_clock).execute();
+      }
+      if (id(screen_mode) == 1) {
+        if ((id(clock_manual) && now - id(clock_wake_started) >= ${clock_wake_ms}UL) ||
+            (!id(clock_manual) && inactive >= ${display_off_after_ms}UL)) id(sleep_panel).execute();
+      }
 lvgl:
   id: panel_ui
   displays:
@@ -3674,6 +4034,7 @@ lvgl:
         gesture_bubble: true
         scrollable: false
         text_color: 9741240
+        id: weather_heading_label
     - obj:
         x: 20
         y: 184
@@ -3694,6 +4055,7 @@ lvgl:
             gesture_bubble: true
             scrollable: false
             text_color: 9741240
+            id: forecast_title_0
         - label:
             text: --
             x: 12
@@ -3725,6 +4087,7 @@ lvgl:
             gesture_bubble: true
             scrollable: false
             text_color: 9741240
+            id: forecast_title_1
         - label:
             text: --
             x: 12
@@ -3756,6 +4119,7 @@ lvgl:
             gesture_bubble: true
             scrollable: false
             text_color: 9741240
+            id: forecast_title_2
         - label:
             text: --
             x: 12
@@ -3768,7 +4132,7 @@ lvgl:
             height: 170
             long_mode: WRAP
     - label:
-        text: V HA nastavi vremensko entiteto.
+        text: Iskanje vremena v HA ...
         x: 20
         y: 405
         text_font: montserrat_16
@@ -3788,6 +4152,8 @@ lvgl:
         gesture_bubble: true
         scrollable: false
         on_click:
+        - lambda: !lambda |-
+            if (!id(weather_pending)) id(weather_last_try) = 0;
         - script.execute: fetch_weather
         widgets:
         - label:
@@ -3810,24 +4176,60 @@ lvgl:
         id: diagnostic_page
         animation: MOVE_RIGHT
         time: 200ms
+  - id: clock_page
+    bg_color: 0
+    pad_all: 0
+    scrollable: false
+    widgets:
+    - obj:
+        id: clock_box
+        x: 120
+        y: 140
+        width: 560
+        height: 210
+        pad_all: 0
+        border_width: 0
+        bg_color: 0
+        scrollable: false
+        clickable: false
+        widgets:
+        - label:
+            id: clock_time_label
+            text: --:--
+            text_font: clock_time_font
+            text_color: 13358561
+            x: 0
+            y: 0
+            width: 560
+            height: 126
+            text_align: CENTER
+            clickable: false
+        - label:
+            id: clock_date_label
+            text: --.--.--
+            text_font: clock_date_font
+            text_color: 9741240
+            x: 0
+            y: 146
+            width: 560
+            height: 52
+            text_align: CENTER
+            clickable: false
+  resume_on_input: false
 interval:
 - interval: 1s
   then:
   - script.execute: refresh_ui
+  - script.execute: update_clock
   - if:
       condition:
         and:
         - lvgl.is_idle:
             timeout: 30s
         - lambda: !lambda |-
-            return !id(save_busy) && !id(turbo_busy);
+            return id(screen_mode) == 0 && !(id(save_busy) || id(turbo_busy));
       then:
-      - lvgl.widget.hide:
-        - confirm_power_on
-        - confirm_power_off
-        - turbo_on_dialog
-        - turbo_off_dialog
-        - turbo_error_dialog
+      - lvgl.widget.hide: *id001
       - if:
           condition:
             not:
@@ -3840,6 +4242,9 @@ interval:
 - interval: 10min
   then:
   - script.execute: fetch_weather
+- interval: 100ms
+  then:
+  - script.execute: manage_screen
 font:
 - file: https://raw.githubusercontent.com/Templarian/MaterialDesign-Webfont/v7.4.47/fonts/materialdesignicons-webfont.ttf
   id: mdi_30
@@ -3861,3 +4266,22 @@ font:
   - 󰈸
   - 󰐥
   - 󰜗
+- file: gfonts://Roboto
+  id: clock_time_font
+  size: 96
+  bpp: 4
+  glyphs:
+  - 0123456789:-
+- file: gfonts://Lora
+  id: clock_date_font
+  size: 36
+  bpp: 4
+  glyphs:
+  - 0123456789.-
+time:
+- platform: homeassistant
+  id: ha_clock
+  timezone: Europe/Ljubljana
+- platform: sntp
+  id: ntp_clock
+  timezone: Europe/Ljubljana
