@@ -72,6 +72,7 @@ substitutions:
   clock_wake_ms: '300000'
   clock_long_press_ms: '1000'
   clock_double_tap_ms: '450'
+  admin_password: '1234'
 esphome:
   name: nl-zaslon
   friendly_name: NL Zaslon
@@ -691,6 +692,14 @@ globals:
   type: std::string
   initial_value: '"daily"'
   restore_value: false
+- id: password_buffer
+  type: std::string
+  initial_value: '""'
+  restore_value: false
+- id: password_ok
+  type: bool
+  initial_value: 'false'
+  restore_value: false
 script:
 - id: init_temperature_chart
   mode: single
@@ -872,9 +881,7 @@ script:
       text(id(diag_frequency_label), ha && std::isfinite(id(diag_frequency).state) ? str_sprintf("%.0f Hz", id(diag_frequency).state) : std::string("-- Hz"));
       text(id(diag_geo_temp_label), temp(id(diag_geo_temp).state));
       text(id(diag_ac_temp_label), temp(id(diag_ac_inlet).state) + " / " + temp(id(t_hpout).state));
-      text(id(diag_pump_mode_label), known(id(diag_pump_mode).state) ? id(diag_pump_mode).state : "Ni podatka");
-      auto flow = [ha](float v) -> std::string { return ha && std::isfinite(v) ? str_sprintf("%.1f", v) : std::string("--"); };
-      text(id(diag_flow_label), flow(id(diag_geo_flow).state) + " / " + flow(id(diag_ac_flow).state) + " L/min");
+      text(id(admin_pump_mode_label), known(id(diag_pump_mode).state) ? id(diag_pump_mode).state : "Ni podatka");
       text(id(diag_rs485_label), !ha ? "Brez HA" : id(diag_rs485).state == "on" ? "POVEZANO" : id(diag_rs485).state == "off" ? "BREZ POVEZAVE" : "Ni podatka");
       auto condition = [](const std::string &s) -> std::string {
         if (s == "sunny") return "Soncno";
@@ -2299,6 +2306,45 @@ script:
         if ((id(clock_manual) && now - id(clock_wake_started) >= ${clock_wake_ms}UL) ||
             (!id(clock_manual) && inactive >= ${display_off_after_ms}UL)) id(sleep_panel).execute();
       }
+- id: password_append
+  mode: single
+  parameters:
+    digit: int
+  then:
+  - lambda: !lambda |-
+      if (id(password_buffer).length() < 4) id(password_buffer) += std::to_string(digit);
+      std::string d = id(password_buffer);
+      while (d.length() < 4) d += "_";
+      lv_label_set_text(id(password_display), d.c_str());
+- id: password_clear
+  mode: single
+  then:
+  - lambda: !lambda |-
+      id(password_buffer).clear();
+      lv_label_set_text(id(password_display), "____");
+- id: password_verify
+  mode: single
+  then:
+  - lambda: !lambda |-
+      if (id(password_buffer) == "${admin_password}") {
+        id(password_ok) = true;
+      } else {
+        id(password_ok) = false;
+        lv_label_set_text(id(password_display), "NAPACNO");
+      }
+      id(password_buffer).clear();
+  - if:
+      condition:
+        lambda: !lambda |-
+          return id(password_ok);
+      then:
+      - lambda: !lambda |-
+          lv_label_set_text(id(password_display), "____");
+      - lvgl.page.show: admin_page
+      else:
+      - delay: 1500ms
+      - lambda: !lambda |-
+          lv_label_set_text(id(password_display), "____");
 lvgl:
   id: panel_ui
   displays:
@@ -2371,17 +2417,22 @@ lvgl:
       text: Vklopim TURBO?
       text_color: 15857145
     bg_color: 1976635
-    width: 430
+    width: 460
     close_button: true
     buttons:
     - id: turbo_on_dialog_cancel
       text: OPUSTI
-      height: 58
+      width: 160
+      height: 160
+      radius: 12
+      bg_color: 3359061
       on_click:
       - lvgl.widget.hide: turbo_on_dialog
     - id: turbo_confirm_on
       text: POTRDI
-      height: 58
+      width: 130
+      height: 130
+      radius: 12
       bg_color: 12094480
       on_click:
       - lvgl.widget.hide: turbo_on_dialog
@@ -2394,17 +2445,22 @@ lvgl:
       text: Izklopim TURBO?
       text_color: 15857145
     bg_color: 1976635
-    width: 430
+    width: 460
     close_button: true
     buttons:
     - id: turbo_off_dialog_cancel
       text: OPUSTI
-      height: 58
+      width: 160
+      height: 160
+      radius: 12
+      bg_color: 3359061
       on_click:
       - lvgl.widget.hide: turbo_off_dialog
     - id: turbo_confirm_off
       text: POTRDI
-      height: 58
+      width: 130
+      height: 130
+      radius: 12
       bg_color: 12094480
       on_click:
       - lvgl.widget.hide: turbo_off_dialog
@@ -3748,7 +3804,7 @@ lvgl:
         - label:
             text: OSNOVNO
             align: CENTER
-            text_font: montserrat_16
+            text_font: montserrat_16            
     - obj:
         x: 20
         y: 68
@@ -3938,68 +3994,6 @@ lvgl:
     - obj:
         x: 410
         y: 312
-        width: 370
-        height: 65
-        pad_all: 0
-        radius: 10
-        bg_color: 1976635
-        border_width: 0
-        scrollable: false
-        gesture_bubble: true
-        widgets:
-        - label:
-            text: Nacin obratovanja crpalk
-            x: 12
-            y: 7
-            text_font: montserrat_14
-            gesture_bubble: true
-            scrollable: false
-            text_color: 9741240
-        - label:
-            text: --
-            x: 12
-            y: 29
-            text_font: montserrat_18
-            gesture_bubble: true
-            scrollable: false
-            id: diag_pump_mode_label
-            width: 346
-            height: 31
-            long_mode: WRAP
-    - obj:
-        x: 20
-        y: 383
-        width: 370
-        height: 65
-        pad_all: 0
-        radius: 10
-        bg_color: 1976635
-        border_width: 0
-        scrollable: false
-        gesture_bubble: true
-        widgets:
-        - label:
-            text: GEO / AC - pretok NL
-            x: 12
-            y: 7
-            text_font: montserrat_14
-            gesture_bubble: true
-            scrollable: false
-            text_color: 9741240
-        - label:
-            text: --
-            x: 12
-            y: 29
-            text_font: montserrat_18
-            gesture_bubble: true
-            scrollable: false
-            id: diag_flow_label
-            width: 346
-            height: 31
-            long_mode: WRAP
-    - obj:
-        x: 410
-        y: 383
         width: 370
         height: 65
         pad_all: 0
@@ -4648,6 +4642,210 @@ lvgl:
         animation: MOVE_RIGHT
         time: 200ms
   - id: clock_page
+  - id: admin_login_page
+    bg_color: 1054759
+    pad_all: 0
+    scrollable: false
+    on_load:
+    - lambda: !lambda |-
+        id(password_buffer).clear();
+        id(password_ok) = false;
+        lv_label_set_text(id(password_display), "____");
+    widgets:
+    - label:
+        text: GESLO
+        text_font: montserrat_24
+        x: 20
+        y: 17
+    - button:
+        id: admin_login_back
+        x: 644
+        y: 10
+        width: 136
+        height: 46
+        on_click:
+        - lvgl.page.show: diagnostic_page
+        widgets:
+        - label:
+            text: < NAZAJ
+            align: CENTER
+            text_font: montserrat_18
+    - label:
+        id: password_display
+        text: '____'
+        x: 230
+        y: 80
+        width: 340
+        height: 60
+        text_font: montserrat_36
+        text_align: CENTER
+        bg_color: 1976635
+        pad_all: 0
+        radius: 10
+    - button:
+        x: 230, y: 170, width: 100, height: 60
+        on_click:
+        - script.execute: { id: password_append, digit: 1 }
+        widgets:
+        - label: { text: "1", align: CENTER, text_font: montserrat_32 }
+    - button:
+        x: 350, y: 170, width: 100, height: 60
+        on_click:
+        - script.execute: { id: password_append, digit: 2 }
+        widgets:
+        - label: { text: "2", align: CENTER, text_font: montserrat_32 }
+    - button:
+        x: 470, y: 170, width: 100, height: 60
+        on_click:
+        - script.execute: { id: password_append, digit: 3 }
+        widgets:
+        - label: { text: "3", align: CENTER, text_font: montserrat_32 }
+    - button:
+        x: 230, y: 240, width: 100, height: 60
+        on_click:
+        - script.execute: { id: password_append, digit: 4 }
+        widgets:
+        - label: { text: "4", align: CENTER, text_font: montserrat_32 }
+    - button:
+        x: 350, y: 240, width: 100, height: 60
+        on_click:
+        - script.execute: { id: password_append, digit: 5 }
+        widgets:
+        - label: { text: "5", align: CENTER, text_font: montserrat_32 }
+    - button:
+        x: 470, y: 240, width: 100, height: 60
+        on_click:
+        - script.execute: { id: password_append, digit: 6 }
+        widgets:
+        - label: { text: "6", align: CENTER, text_font: montserrat_32 }
+    - button:
+        x: 230, y: 310, width: 100, height: 60
+        on_click:
+        - script.execute: { id: password_append, digit: 7 }
+        widgets:
+        - label: { text: "7", align: CENTER, text_font: montserrat_32 }
+    - button:
+        x: 350, y: 310, width: 100, height: 60
+        on_click:
+        - script.execute: { id: password_append, digit: 8 }
+        widgets:
+        - label: { text: "8", align: CENTER, text_font: montserrat_32 }
+    - button:
+        x: 470, y: 310, width: 100, height: 60
+        on_click:
+        - script.execute: { id: password_append, digit: 9 }
+        widgets:
+        - label: { text: "9", align: CENTER, text_font: montserrat_32 }
+    - button:
+        x: 230, y: 380, width: 100, height: 60
+        bg_color: 10033947
+        on_click:
+        - script.execute: password_clear
+        widgets:
+        - label: { text: "CLR", align: CENTER, text_font: montserrat_20 }
+    - button:
+        x: 350, y: 380, width: 100, height: 60
+        on_click:
+        - script.execute: { id: password_append, digit: 0 }
+        widgets:
+        - label: { text: "0", align: CENTER, text_font: montserrat_32 }
+    - button:
+        x: 470, y: 380, width: 100, height: 60
+        bg_color: 1467700
+        on_click:
+        - script.execute: password_verify
+        widgets:
+        - label: { text: "OK", align: CENTER, text_font: montserrat_20 }
+  - id: admin_page
+    bg_color: 1054759
+    pad_all: 0
+    scrollable: false
+    widgets:
+    - label:
+        text: ADMIN NASTAVITVE
+        text_font: montserrat_24
+        x: 20
+        y: 17
+    - button:
+        x: 644
+        y: 10
+        width: 136
+        height: 46
+        on_click:
+        - lambda: !lambda |-
+            id(password_ok) = false;
+        - lvgl.page.show: diagnostic_page
+        widgets:
+        - label:
+            text: < NAZAJ
+            align: CENTER
+            text_font: montserrat_18
+    - label:
+        text: 'Geslo sprejeto.'
+        x: 20
+        y: 60
+        text_font: montserrat_14
+        text_color: 9741240
+    - obj:
+        x: 20
+        y: 90
+        width: 760
+        height: 130
+        bg_color: 1976635
+        border_width: 0
+        pad_all: 0
+        radius: 12
+        widgets:
+        - label:
+            text: Nacin obratovanja crpalk
+            x: 14
+            y: 10
+            text_font: montserrat_16
+        - label:
+            id: admin_pump_mode_label
+            text: '--'
+            x: 14
+            y: 40
+            width: 400
+            height: 40
+            text_font: montserrat_24
+        - button:
+            x: 440
+            y: 45
+            width: 140
+            height: 50
+            radius: 8
+            bg_color: 3359061
+            on_click:
+            - homeassistant.action:
+                action: select.select_previous
+                data:
+                  entity_id: ${pump_mode_entity}
+            widgets:
+            - label: { text: '< PREJ', align: CENTER, text_font: montserrat_16 }
+        - button:
+            x: 590
+            y: 45
+            width: 140
+            height: 50
+            radius: 8
+            bg_color: 3359061
+            on_click:
+            - homeassistant.action:
+                action: select.select_next
+                data:
+                  entity_id: ${pump_mode_entity}
+            widgets:
+            - label: { text: 'NASL >', align: CENTER, text_font: montserrat_16 }
+    - label:
+        text: 'Dodatni parametri: dopolni entitete v substitutions in tukaj dodaj vrstice.'
+        x: 20
+        y: 240
+        width: 760
+        height: 40
+        text_font: montserrat_14
+        text_color: 9741240
+        long_mode: WRAP
     bg_color: 0
     pad_all: 0
     scrollable: false
@@ -4694,11 +4892,9 @@ interval:
   - script.execute: update_clock
   - if:
       condition:
-        and:
-        - lvgl.is_idle:
-            timeout: 30s
-        - lambda: !lambda |-
-            return id(screen_mode) == 0 && !(id(save_busy) || id(turbo_busy));
+        lambda: !lambda |-
+          return id(screen_mode) == 0 && !(id(save_busy) || id(turbo_busy)) &&
+                 (millis() - id(last_user_activity) >= 30000UL);
       then:
       - lvgl.widget.hide: *id001
       - if:
@@ -4707,6 +4903,7 @@ interval:
               lvgl.page.is_showing: home_page
           then:
           - script.execute: exit_settings
+
 - interval: 30s
   then:
   - script.execute: sample_temperature_chart
