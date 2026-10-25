@@ -1,36 +1,11 @@
-# Videz 25.10.2026: TC oranzna, DHW modra, vecja gumba NL/Turbo, HA-videz vremena.
-# Master logika zahteva prilozeni popravek glavnega krmilnika in turbo.yaml.
-# Nulite HMI - Waveshare ESP32-S3-Touch-LCD-4.3B-BOX.
-# Povezava: zaslon <-> Home Assistant <-> nl-waveshare <-> Nulite.
-# Imena komponent in R6/R7: prilozena diagnostika NL WaveShare, 24.10.2026.
-# HA entity_id: preverjeni po dejanskem seznamu uporabnika, predpona nlw_.
-# Osnovnih 29 povezav je preverjenih po seznamu HA entitet.
-# TURBO in 4 rezimska stikala: tocni entity_id po navodilu uporabnika.
-# Rezimov ne zapisujemo vec v select: gumbi krmilijo W-Rez stikala ob SAVE.
-# Gretje/hlajenje se izkljucujeta v krmilniku; SAVE najprej doda novi rezim, nato odstrani starega.
-# Zadnjega osnovnega rezima ne izklapljamo; izklop naprave je samo prek master VKLOP.
-# TURBO zahteva POTRDI/OPUSTI; barva vedno sledi dejanskemu stanju HA.
-# HP OUT = N-T-AC-Izh; TG = N-T-Solar. R6 = radiatorji; R7 = konvektorji.
-# GEO FS = zunanje stikalo, AC FS = notranje stikalo; prikaz surovega ON/OFF.
-# Temperature/meje in nacini so preverjeni glede na prilozeno diagnostiko.
-# Pretoki N-Q so podatki Nulite, ne dodatni zunanji merilniki pretoka.
-# Osnovno <-> releji <-> diagnostika <-> vreme s podrsanjem.
-# Nastavitve samo s klikom na polje NULITE; SAVE poslje spremembe, EXIT jih zavrze.
-# Nastavitve po 30 s brez dotika vrnejo domov.
-# Po 3 min brez dotika: premikajoca ura/datum. Po 15 min od zadnjega dotika: osvetlitev OFF, LVGL pause.
-# Kratek dotik ure/teme: samo ura za 5 min, potem OFF. Dvojni dotik (450 ms) ali drzanje 1 s: nastavitve.
-# Prebujanje ne posilja ukazov Nulite. ESP32/HA, graf in varnostne povezave ostanejo aktivni.
-# Ura: HA + SNTP, Europe/Ljubljana (samodejna menjava zimskega/poletnega casa).
-# Med SAVE se vrnitev odlozi do konca zapisovanja; delnega zapisa HA ni mogoce razveljaviti.
-# Graf 60 min: 121 vzorcev / 30 s v RAM, po ponovnem zagonu se polni na novo.
-# Stanja relejev so ukazi, ne potrjeni polozaji ventilov.
-# V HA pri zaslonu omogoci Allow the device to perform Home Assistant actions.
-# VREME: prazen weather_entity pomeni samodejno iskanje HA vremenskih virov.
-# En vir se uporabi sam; pri vec virih v weather_entity vpisi obstojeci weather.xxx.
-# Ce v HA ni weather entitete, dodaj npr. Met.no. Brez vira vremenskih podatkov ni.
-# Najprej dnevna napoved, ob nedostopnosti urna. Trenutno vreme in napoved sta iz istega vira.
-# Zahtevan ESPHome 2026.9.1 ali novejsi. LCD reset EXIO3, osvetlitev EXIO2, dotik EXIO1.
-
+# 25.10.2026: vrnitev domov po 30 s od zadnjega dotika.
+# TURBO: samo kvadratna gumba OPUSTI 260x260 in POTRDI 200x200.
+# Parametri Nulite: pregled in urejanje prek HA, PIN parameter_pin (privzeto 2580).
+# PIN je lokalna zapora zaslona; ne spreminja gesel P86/P87 ali dostopa v HA.
+# Ob vrnitvi domov/na diagnostiko, spanju in izgubi HA se urejanje zaklene.
+# Vir imen, mej in izbir: diagnostika NL WaveShare 24.10.2026.
+# Pri zaslonu v HA mora biti dovoljeno izvajanje Home Assistant actions.
+# Preverjanje: aktivnost le ob dotiku; 90 parametrov; pozni HA odgovori loceni po zapisu.
 substitutions:
   hpout_entity: sensor.nlw_n_t_ac_izh
   dhw_entity: sensor.nlw_n_t_dhw
@@ -72,7 +47,8 @@ substitutions:
   clock_wake_ms: '300000'
   clock_long_press_ms: '1000'
   clock_double_tap_ms: '450'
-  admin_password: '1234'
+  parameter_pin: '2580'
+  home_after_ms: '30000'
 esphome:
   name: nl-zaslon
   friendly_name: NL Zaslon
@@ -220,7 +196,7 @@ touchscreen:
   on_update:
   - lambda: !lambda |2
 
-      id(last_user_activity) = millis();
+      if (id(panel_touch_down)) id(last_user_activity) = millis();
       if (touches.size() > 1) id(clock_touch_moved) = true;
       for (const auto &p : touches) {
         if (p.state <= 2 && (abs(p.x - p.x_org) > 40 || abs(p.y - p.y_org) > 40)) id(clock_touch_moved) = true;
@@ -382,6 +358,366 @@ text_sensor:
 - platform: homeassistant
   id: nocno_state
   entity_id: ${nocno_entity}
+  internal: true
+- platform: homeassistant
+  id: parameter_state_0
+  entity_id: number.nlw_n_ct_dhw
+  internal: true
+- platform: homeassistant
+  id: parameter_state_1
+  entity_id: number.nlw_n_ct_hl
+  internal: true
+- platform: homeassistant
+  id: parameter_state_2
+  entity_id: number.nlw_n_ct_ogr
+  internal: true
+- platform: homeassistant
+  id: parameter_state_3
+  entity_id: number.nlw_n_ct_pro
+  internal: true
+- platform: homeassistant
+  id: parameter_state_4
+  entity_id: number.nlw_n_p06_hys_ac
+  internal: true
+- platform: homeassistant
+  id: parameter_state_5
+  entity_id: number.nlw_n_p07_hys_dhw
+  internal: true
+- platform: homeassistant
+  id: parameter_state_6
+  entity_id: number.nlw_n_p09_f_dhw_max
+  internal: true
+- platform: homeassistant
+  id: parameter_state_7
+  entity_id: number.nlw_n_p10_ster_int
+  internal: true
+- platform: homeassistant
+  id: parameter_state_8
+  entity_id: number.nlw_n_p11_ster_ura_zac
+  internal: true
+- platform: homeassistant
+  id: parameter_state_9
+  entity_id: number.nlw_n_p12_ster_cas
+  internal: true
+- platform: homeassistant
+  id: parameter_state_10
+  entity_id: number.nlw_n_p13_ster_t
+  internal: true
+- platform: homeassistant
+  id: parameter_state_11
+  entity_id: select.nlw_n_p14_ster_vkl_roc
+  internal: true
+- platform: homeassistant
+  id: parameter_state_12
+  entity_id: select.nlw_n_p16_vp_dhw_rez
+  internal: true
+- platform: homeassistant
+  id: parameter_state_13
+  entity_id: number.nlw_n_p17_dt_vp_dhw_vkl
+  internal: true
+- platform: homeassistant
+  id: parameter_state_14
+  entity_id: number.nlw_n_p18_ct_au_ogr_max
+  internal: true
+- platform: homeassistant
+  id: parameter_state_15
+  entity_id: number.nlw_n_p19_ct_au_ogr_odm
+  internal: true
+- platform: homeassistant
+  id: parameter_state_16
+  entity_id: number.nlw_n_p21_noc_ura_zac
+  internal: true
+- platform: homeassistant
+  id: parameter_state_17
+  entity_id: number.nlw_n_p22_noc_ura_kon
+  internal: true
+- platform: homeassistant
+  id: parameter_state_18
+  entity_id: select.nlw_n_p24_vp_rez
+  internal: true
+- platform: homeassistant
+  id: parameter_state_19
+  entity_id: number.nlw_n_p25_vp_protizmrz_cas
+  internal: true
+- platform: homeassistant
+  id: parameter_state_20
+  entity_id: number.nlw_n_p26_dt_vp_reg
+  internal: true
+- platform: homeassistant
+  id: parameter_state_21
+  entity_id: number.nlw_n_p27_hit_vp_pwm_min
+  internal: true
+- platform: homeassistant
+  id: parameter_state_22
+  entity_id: number.nlw_n_p28_t_gr_ac_zun_vkl
+  internal: true
+- platform: homeassistant
+  id: parameter_state_23
+  entity_id: number.nlw_n_p29_t_gr_dhw_zun_vkl
+  internal: true
+- platform: homeassistant
+  id: parameter_state_24
+  entity_id: number.nlw_n_p30_dt_gr_izkl_odm
+  internal: true
+- platform: homeassistant
+  id: parameter_state_25
+  entity_id: select.nlw_n_p31_e2_funk
+  internal: true
+- platform: homeassistant
+  id: parameter_state_26
+  entity_id: number.nlw_n_p32_t_vir2_vkl
+  internal: true
+- platform: homeassistant
+  id: parameter_state_27
+  entity_id: number.nlw_n_p33_t_ac_protizmrz
+  internal: true
+- platform: homeassistant
+  id: parameter_state_28
+  entity_id: select.nlw_n_p34_odt_rez
+  internal: true
+- platform: homeassistant
+  id: parameter_state_29
+  entity_id: number.nlw_n_p35_t_odt_vkl
+  internal: true
+- platform: homeassistant
+  id: parameter_state_30
+  entity_id: select.nlw_n_p36_odt_int_mnoz
+  internal: true
+- platform: homeassistant
+  id: parameter_state_31
+  entity_id: number.nlw_n_p37_odt_int_prvi
+  internal: true
+- platform: homeassistant
+  id: parameter_state_32
+  entity_id: number.nlw_n_p38_f_komp_odt
+  internal: true
+- platform: homeassistant
+  id: parameter_state_33
+  entity_id: number.nlw_n_p39_t_odt_izkl
+  internal: true
+- platform: homeassistant
+  id: parameter_state_34
+  entity_id: number.nlw_n_p40_odt_cas_max
+  internal: true
+- platform: homeassistant
+  id: parameter_state_35
+  entity_id: number.nlw_n_p41_dt_odt_rez2
+  internal: true
+- platform: homeassistant
+  id: parameter_state_36
+  entity_id: number.nlw_n_p42_dp_odt_rez2
+  internal: true
+- platform: homeassistant
+  id: parameter_state_37
+  entity_id: number.nlw_n_p43_rpm_vent_ec_max
+  internal: true
+- platform: homeassistant
+  id: parameter_state_38
+  entity_id: number.nlw_n_p44_dt_vent_ogr_reg
+  internal: true
+- platform: homeassistant
+  id: parameter_state_39
+  entity_id: number.nlw_n_p45_dt_vent_hl_reg
+  internal: true
+- platform: homeassistant
+  id: parameter_state_40
+  entity_id: select.nlw_n_p46_vent_ec_rez
+  internal: true
+- platform: homeassistant
+  id: parameter_state_41
+  entity_id: number.nlw_n_p47_rpm_vent_ec_roc
+  internal: true
+- platform: homeassistant
+  id: parameter_state_42
+  entity_id: number.nlw_n_p48_komp_model
+  internal: true
+- platform: homeassistant
+  id: parameter_state_43
+  entity_id: select.nlw_n_p49_f_rez
+  internal: true
+- platform: homeassistant
+  id: parameter_state_44
+  entity_id: number.nlw_n_p50_f_komp_test
+  internal: true
+- platform: homeassistant
+  id: parameter_state_45
+  entity_id: number.nlw_n_p51_i_komp_omej
+  internal: true
+- platform: homeassistant
+  id: parameter_state_46
+  entity_id: number.nlw_n_p52_i_komp_zniz
+  internal: true
+- platform: homeassistant
+  id: parameter_state_47
+  entity_id: number.nlw_n_p53_i_komp_izkl
+  internal: true
+- platform: homeassistant
+  id: parameter_state_48
+  entity_id: number.nlw_n_p54_f_komp_max
+  internal: true
+- platform: homeassistant
+  id: parameter_state_49
+  entity_id: number.nlw_n_p55_f_komp_min
+  internal: true
+- platform: homeassistant
+  id: parameter_state_50
+  entity_id: select.nlw_n_p56_fs_ac_tip
+  internal: true
+- platform: homeassistant
+  id: parameter_state_51
+  entity_id: number.nlw_n_p57_q_ac_min
+  internal: true
+- platform: homeassistant
+  id: parameter_state_52
+  entity_id: select.nlw_n_p58_ac_funk
+  internal: true
+- platform: homeassistant
+  id: parameter_state_53
+  entity_id: select.nlw_n_p59_vir_zrak_voda
+  internal: true
+- platform: homeassistant
+  id: parameter_state_54
+  entity_id: select.nlw_n_p61_glav_rez
+  internal: true
+- platform: homeassistant
+  id: parameter_state_55
+  entity_id: number.nlw_n_p62_odpr_glav_ogr_zac
+  internal: true
+- platform: homeassistant
+  id: parameter_state_56
+  entity_id: number.nlw_n_p63_odpr_glav_hl_zac
+  internal: true
+- platform: homeassistant
+  id: parameter_state_57
+  entity_id: number.nlw_n_p64_preg_glav_ogr
+  internal: true
+- platform: homeassistant
+  id: parameter_state_58
+  entity_id: number.nlw_n_p65_preg_glav_hl
+  internal: true
+- platform: homeassistant
+  id: parameter_state_59
+  entity_id: select.nlw_n_p66_evi_rez
+  internal: true
+- platform: homeassistant
+  id: parameter_state_60
+  entity_id: number.nlw_n_p67_odpr_evi_zac
+  internal: true
+- platform: homeassistant
+  id: parameter_state_61
+  entity_id: number.nlw_n_p68_t_plin_komp_izh_evi_ogr_odp
+  internal: true
+- platform: homeassistant
+  id: parameter_state_62
+  entity_id: number.nlw_n_p69_t_plin_komp_izh_evi_hl_odp
+  internal: true
+- platform: homeassistant
+  id: parameter_state_63
+  entity_id: number.nlw_n_p70_hys_plin_komp_izh_evi_zap
+  internal: true
+- platform: homeassistant
+  id: parameter_state_64
+  entity_id: number.nlw_n_p71_hys_zun_evi_zap
+  internal: true
+- platform: homeassistant
+  id: parameter_state_65
+  entity_id: number.nlw_n_p72_t_zun_evi_ogr_odp
+  internal: true
+- platform: homeassistant
+  id: parameter_state_66
+  entity_id: number.nlw_n_p73_t_zun_evi_hl_odp
+  internal: true
+- platform: homeassistant
+  id: parameter_state_67
+  entity_id: select.nlw_n_p74_p_ps_tip
+  internal: true
+- platform: homeassistant
+  id: parameter_state_68
+  entity_id: number.nlw_n_p75_p_hlad_ac_omej
+  internal: true
+- platform: homeassistant
+  id: parameter_state_69
+  entity_id: number.nlw_n_p76_p_hlad_ac_sprost
+  internal: true
+- platform: homeassistant
+  id: parameter_state_70
+  entity_id: number.nlw_n_p77_p_hlad_dhw_omej
+  internal: true
+- platform: homeassistant
+  id: parameter_state_71
+  entity_id: number.nlw_n_p78_p_hlad_dhw_sprost
+  internal: true
+- platform: homeassistant
+  id: parameter_state_72
+  entity_id: number.nlw_n_p79_p_hlad_visok_zasc
+  internal: true
+- platform: homeassistant
+  id: parameter_state_73
+  entity_id: number.nlw_n_p80_p_hlad_nizek_zasc
+  internal: true
+- platform: homeassistant
+  id: parameter_state_74
+  entity_id: number.nlw_n_p81_hys_p_hlad_visok
+  internal: true
+- platform: homeassistant
+  id: parameter_state_75
+  entity_id: number.nlw_n_p82_hys_p_hlad_nizek
+  internal: true
+- platform: homeassistant
+  id: parameter_state_76
+  entity_id: select.nlw_n_p83_gr_rez
+  internal: true
+- platform: homeassistant
+  id: parameter_state_77
+  entity_id: number.nlw_n_p84_poroc_int
+  internal: true
+- platform: homeassistant
+  id: parameter_state_78
+  entity_id: select.nlw_n_p85_rst_tov
+  internal: true
+- platform: homeassistant
+  id: parameter_state_79
+  entity_id: number.nlw_n_p86_geslo_upor
+  internal: true
+- platform: homeassistant
+  id: parameter_state_80
+  entity_id: number.nlw_n_p87_geslo_admin
+  internal: true
+- platform: homeassistant
+  id: parameter_state_81
+  entity_id: number.nlw_n_p88_t_gr_sasija_zun_vkl
+  internal: true
+- platform: homeassistant
+  id: parameter_state_82
+  entity_id: number.nlw_n_p90_t_geo_protizmrz
+  internal: true
+- platform: homeassistant
+  id: parameter_state_83
+  entity_id: number.nlw_n_p91_au_naklon
+  internal: true
+- platform: homeassistant
+  id: parameter_state_84
+  entity_id: switch.nlw_n_p08_au_dhw_vkl
+  internal: true
+- platform: homeassistant
+  id: parameter_state_85
+  entity_id: switch.nlw_n_p15_dhw_vkl
+  internal: true
+- platform: homeassistant
+  id: parameter_state_86
+  entity_id: switch.nlw_n_p20_au_ogr_vkl
+  internal: true
+- platform: homeassistant
+  id: parameter_state_87
+  entity_id: switch.nlw_n_p23_noc_vkl
+  internal: true
+- platform: homeassistant
+  id: parameter_state_88
+  entity_id: switch.nlw_n_p60_obnov_napaj
+  internal: true
+- platform: homeassistant
+  id: parameter_state_89
+  entity_id: switch.nlw_n_p89_dhw_tul
   internal: true
 globals:
 - id: temperature_chart
@@ -692,14 +1028,58 @@ globals:
   type: std::string
   initial_value: '"daily"'
   restore_value: false
-- id: password_buffer
-  type: std::string
-  initial_value: '""'
-  restore_value: false
-- id: password_ok
+- id: parameters_unlocked
   type: bool
-  initial_value: 'false'
   restore_value: false
+  initial_value: 'false'
+- id: parameter_busy
+  type: bool
+  restore_value: false
+  initial_value: 'false'
+- id: parameter_index
+  type: int
+  restore_value: false
+  initial_value: '-1'
+- id: parameter_entity
+  type: std::string
+  restore_value: false
+  initial_value: '""'
+- id: parameter_base
+  type: std::string
+  restore_value: false
+  initial_value: '""'
+- id: parameter_send
+  type: std::string
+  restore_value: false
+  initial_value: '""'
+- id: parameter_numeric
+  type: bool
+  restore_value: false
+  initial_value: 'true'
+- id: parameter_min
+  type: float
+  restore_value: false
+  initial_value: '0'
+- id: parameter_max
+  type: float
+  restore_value: false
+  initial_value: '0'
+- id: parameter_step
+  type: float
+  restore_value: false
+  initial_value: '1'
+- id: parameter_pin_attempts
+  type: int
+  restore_value: false
+  initial_value: '0'
+- id: parameter_pin_lock_until
+  type: uint32_t
+  restore_value: false
+  initial_value: '0'
+- id: parameter_request_token
+  type: uint32_t
+  restore_value: false
+  initial_value: '0'
 script:
 - id: init_temperature_chart
   mode: single
@@ -881,7 +1261,7 @@ script:
       text(id(diag_frequency_label), ha && std::isfinite(id(diag_frequency).state) ? str_sprintf("%.0f Hz", id(diag_frequency).state) : std::string("-- Hz"));
       text(id(diag_geo_temp_label), temp(id(diag_geo_temp).state));
       text(id(diag_ac_temp_label), temp(id(diag_ac_inlet).state) + " / " + temp(id(t_hpout).state));
-      text(id(admin_pump_mode_label), known(id(diag_pump_mode).state) ? id(diag_pump_mode).state : "Ni podatka");
+      auto flow = [ha](float v) -> std::string { return ha && std::isfinite(v) ? str_sprintf("%.1f", v) : std::string("--"); };
       text(id(diag_rs485_label), !ha ? "Brez HA" : id(diag_rs485).state == "on" ? "POVEZANO" : id(diag_rs485).state == "off" ? "BREZ POVEZAVE" : "Ni podatka");
       auto condition = [](const std::string &s) -> std::string {
         if (s == "sunny") return "Soncno";
@@ -973,6 +1353,98 @@ script:
       disabled(id(weather_daily_tab), id(weather_pending) || !ha);
       disabled(id(weather_hourly_tab), id(weather_pending) || !ha);
       disabled(id(weather_refresh), id(weather_pending));
+      text(id(parameter_value_0), ((id(parameter_state_0).state.empty() || id(parameter_state_0).state == "unknown" || id(parameter_state_0).state == "unavailable" || !ha) ? "--" : id(parameter_state_0).state));
+      text(id(parameter_value_1), ((id(parameter_state_1).state.empty() || id(parameter_state_1).state == "unknown" || id(parameter_state_1).state == "unavailable" || !ha) ? "--" : id(parameter_state_1).state));
+      text(id(parameter_value_2), ((id(parameter_state_2).state.empty() || id(parameter_state_2).state == "unknown" || id(parameter_state_2).state == "unavailable" || !ha) ? "--" : id(parameter_state_2).state));
+      text(id(parameter_value_3), ((id(parameter_state_3).state.empty() || id(parameter_state_3).state == "unknown" || id(parameter_state_3).state == "unavailable" || !ha) ? "--" : id(parameter_state_3).state));
+      text(id(parameter_value_4), ((id(parameter_state_4).state.empty() || id(parameter_state_4).state == "unknown" || id(parameter_state_4).state == "unavailable" || !ha) ? "--" : id(parameter_state_4).state));
+      text(id(parameter_value_5), ((id(parameter_state_5).state.empty() || id(parameter_state_5).state == "unknown" || id(parameter_state_5).state == "unavailable" || !ha) ? "--" : id(parameter_state_5).state));
+      text(id(parameter_value_6), ((id(parameter_state_6).state.empty() || id(parameter_state_6).state == "unknown" || id(parameter_state_6).state == "unavailable" || !ha) ? "--" : id(parameter_state_6).state));
+      text(id(parameter_value_7), ((id(parameter_state_7).state.empty() || id(parameter_state_7).state == "unknown" || id(parameter_state_7).state == "unavailable" || !ha) ? "--" : id(parameter_state_7).state));
+      text(id(parameter_value_8), ((id(parameter_state_8).state.empty() || id(parameter_state_8).state == "unknown" || id(parameter_state_8).state == "unavailable" || !ha) ? "--" : id(parameter_state_8).state));
+      text(id(parameter_value_9), ((id(parameter_state_9).state.empty() || id(parameter_state_9).state == "unknown" || id(parameter_state_9).state == "unavailable" || !ha) ? "--" : id(parameter_state_9).state));
+      text(id(parameter_value_10), ((id(parameter_state_10).state.empty() || id(parameter_state_10).state == "unknown" || id(parameter_state_10).state == "unavailable" || !ha) ? "--" : id(parameter_state_10).state));
+      text(id(parameter_value_11), ((id(parameter_state_11).state.empty() || id(parameter_state_11).state == "unknown" || id(parameter_state_11).state == "unavailable" || !ha) ? "--" : id(parameter_state_11).state));
+      text(id(parameter_value_12), ((id(parameter_state_12).state.empty() || id(parameter_state_12).state == "unknown" || id(parameter_state_12).state == "unavailable" || !ha) ? "--" : id(parameter_state_12).state));
+      text(id(parameter_value_13), ((id(parameter_state_13).state.empty() || id(parameter_state_13).state == "unknown" || id(parameter_state_13).state == "unavailable" || !ha) ? "--" : id(parameter_state_13).state));
+      text(id(parameter_value_14), ((id(parameter_state_14).state.empty() || id(parameter_state_14).state == "unknown" || id(parameter_state_14).state == "unavailable" || !ha) ? "--" : id(parameter_state_14).state));
+      text(id(parameter_value_15), ((id(parameter_state_15).state.empty() || id(parameter_state_15).state == "unknown" || id(parameter_state_15).state == "unavailable" || !ha) ? "--" : id(parameter_state_15).state));
+      text(id(parameter_value_16), ((id(parameter_state_16).state.empty() || id(parameter_state_16).state == "unknown" || id(parameter_state_16).state == "unavailable" || !ha) ? "--" : id(parameter_state_16).state));
+      text(id(parameter_value_17), ((id(parameter_state_17).state.empty() || id(parameter_state_17).state == "unknown" || id(parameter_state_17).state == "unavailable" || !ha) ? "--" : id(parameter_state_17).state));
+      text(id(parameter_value_18), ((id(parameter_state_18).state.empty() || id(parameter_state_18).state == "unknown" || id(parameter_state_18).state == "unavailable" || !ha) ? "--" : id(parameter_state_18).state));
+      text(id(parameter_value_19), ((id(parameter_state_19).state.empty() || id(parameter_state_19).state == "unknown" || id(parameter_state_19).state == "unavailable" || !ha) ? "--" : id(parameter_state_19).state));
+      text(id(parameter_value_20), ((id(parameter_state_20).state.empty() || id(parameter_state_20).state == "unknown" || id(parameter_state_20).state == "unavailable" || !ha) ? "--" : id(parameter_state_20).state));
+      text(id(parameter_value_21), ((id(parameter_state_21).state.empty() || id(parameter_state_21).state == "unknown" || id(parameter_state_21).state == "unavailable" || !ha) ? "--" : id(parameter_state_21).state));
+      text(id(parameter_value_22), ((id(parameter_state_22).state.empty() || id(parameter_state_22).state == "unknown" || id(parameter_state_22).state == "unavailable" || !ha) ? "--" : id(parameter_state_22).state));
+      text(id(parameter_value_23), ((id(parameter_state_23).state.empty() || id(parameter_state_23).state == "unknown" || id(parameter_state_23).state == "unavailable" || !ha) ? "--" : id(parameter_state_23).state));
+      text(id(parameter_value_24), ((id(parameter_state_24).state.empty() || id(parameter_state_24).state == "unknown" || id(parameter_state_24).state == "unavailable" || !ha) ? "--" : id(parameter_state_24).state));
+      text(id(parameter_value_25), ((id(parameter_state_25).state.empty() || id(parameter_state_25).state == "unknown" || id(parameter_state_25).state == "unavailable" || !ha) ? "--" : id(parameter_state_25).state));
+      text(id(parameter_value_26), ((id(parameter_state_26).state.empty() || id(parameter_state_26).state == "unknown" || id(parameter_state_26).state == "unavailable" || !ha) ? "--" : id(parameter_state_26).state));
+      text(id(parameter_value_27), ((id(parameter_state_27).state.empty() || id(parameter_state_27).state == "unknown" || id(parameter_state_27).state == "unavailable" || !ha) ? "--" : id(parameter_state_27).state));
+      text(id(parameter_value_28), ((id(parameter_state_28).state.empty() || id(parameter_state_28).state == "unknown" || id(parameter_state_28).state == "unavailable" || !ha) ? "--" : id(parameter_state_28).state));
+      text(id(parameter_value_29), ((id(parameter_state_29).state.empty() || id(parameter_state_29).state == "unknown" || id(parameter_state_29).state == "unavailable" || !ha) ? "--" : id(parameter_state_29).state));
+      text(id(parameter_value_30), ((id(parameter_state_30).state.empty() || id(parameter_state_30).state == "unknown" || id(parameter_state_30).state == "unavailable" || !ha) ? "--" : id(parameter_state_30).state));
+      text(id(parameter_value_31), ((id(parameter_state_31).state.empty() || id(parameter_state_31).state == "unknown" || id(parameter_state_31).state == "unavailable" || !ha) ? "--" : id(parameter_state_31).state));
+      text(id(parameter_value_32), ((id(parameter_state_32).state.empty() || id(parameter_state_32).state == "unknown" || id(parameter_state_32).state == "unavailable" || !ha) ? "--" : id(parameter_state_32).state));
+      text(id(parameter_value_33), ((id(parameter_state_33).state.empty() || id(parameter_state_33).state == "unknown" || id(parameter_state_33).state == "unavailable" || !ha) ? "--" : id(parameter_state_33).state));
+      text(id(parameter_value_34), ((id(parameter_state_34).state.empty() || id(parameter_state_34).state == "unknown" || id(parameter_state_34).state == "unavailable" || !ha) ? "--" : id(parameter_state_34).state));
+      text(id(parameter_value_35), ((id(parameter_state_35).state.empty() || id(parameter_state_35).state == "unknown" || id(parameter_state_35).state == "unavailable" || !ha) ? "--" : id(parameter_state_35).state));
+      text(id(parameter_value_36), ((id(parameter_state_36).state.empty() || id(parameter_state_36).state == "unknown" || id(parameter_state_36).state == "unavailable" || !ha) ? "--" : id(parameter_state_36).state));
+      text(id(parameter_value_37), ((id(parameter_state_37).state.empty() || id(parameter_state_37).state == "unknown" || id(parameter_state_37).state == "unavailable" || !ha) ? "--" : id(parameter_state_37).state));
+      text(id(parameter_value_38), ((id(parameter_state_38).state.empty() || id(parameter_state_38).state == "unknown" || id(parameter_state_38).state == "unavailable" || !ha) ? "--" : id(parameter_state_38).state));
+      text(id(parameter_value_39), ((id(parameter_state_39).state.empty() || id(parameter_state_39).state == "unknown" || id(parameter_state_39).state == "unavailable" || !ha) ? "--" : id(parameter_state_39).state));
+      text(id(parameter_value_40), ((id(parameter_state_40).state.empty() || id(parameter_state_40).state == "unknown" || id(parameter_state_40).state == "unavailable" || !ha) ? "--" : id(parameter_state_40).state));
+      text(id(parameter_value_41), ((id(parameter_state_41).state.empty() || id(parameter_state_41).state == "unknown" || id(parameter_state_41).state == "unavailable" || !ha) ? "--" : id(parameter_state_41).state));
+      text(id(parameter_value_42), ((id(parameter_state_42).state.empty() || id(parameter_state_42).state == "unknown" || id(parameter_state_42).state == "unavailable" || !ha) ? "--" : id(parameter_state_42).state));
+      text(id(parameter_value_43), ((id(parameter_state_43).state.empty() || id(parameter_state_43).state == "unknown" || id(parameter_state_43).state == "unavailable" || !ha) ? "--" : id(parameter_state_43).state));
+      text(id(parameter_value_44), ((id(parameter_state_44).state.empty() || id(parameter_state_44).state == "unknown" || id(parameter_state_44).state == "unavailable" || !ha) ? "--" : id(parameter_state_44).state));
+      text(id(parameter_value_45), ((id(parameter_state_45).state.empty() || id(parameter_state_45).state == "unknown" || id(parameter_state_45).state == "unavailable" || !ha) ? "--" : id(parameter_state_45).state));
+      text(id(parameter_value_46), ((id(parameter_state_46).state.empty() || id(parameter_state_46).state == "unknown" || id(parameter_state_46).state == "unavailable" || !ha) ? "--" : id(parameter_state_46).state));
+      text(id(parameter_value_47), ((id(parameter_state_47).state.empty() || id(parameter_state_47).state == "unknown" || id(parameter_state_47).state == "unavailable" || !ha) ? "--" : id(parameter_state_47).state));
+      text(id(parameter_value_48), ((id(parameter_state_48).state.empty() || id(parameter_state_48).state == "unknown" || id(parameter_state_48).state == "unavailable" || !ha) ? "--" : id(parameter_state_48).state));
+      text(id(parameter_value_49), ((id(parameter_state_49).state.empty() || id(parameter_state_49).state == "unknown" || id(parameter_state_49).state == "unavailable" || !ha) ? "--" : id(parameter_state_49).state));
+      text(id(parameter_value_50), ((id(parameter_state_50).state.empty() || id(parameter_state_50).state == "unknown" || id(parameter_state_50).state == "unavailable" || !ha) ? "--" : id(parameter_state_50).state));
+      text(id(parameter_value_51), ((id(parameter_state_51).state.empty() || id(parameter_state_51).state == "unknown" || id(parameter_state_51).state == "unavailable" || !ha) ? "--" : id(parameter_state_51).state));
+      text(id(parameter_value_52), ((id(parameter_state_52).state.empty() || id(parameter_state_52).state == "unknown" || id(parameter_state_52).state == "unavailable" || !ha) ? "--" : id(parameter_state_52).state));
+      text(id(parameter_value_53), ((id(parameter_state_53).state.empty() || id(parameter_state_53).state == "unknown" || id(parameter_state_53).state == "unavailable" || !ha) ? "--" : id(parameter_state_53).state));
+      text(id(parameter_value_54), ((id(parameter_state_54).state.empty() || id(parameter_state_54).state == "unknown" || id(parameter_state_54).state == "unavailable" || !ha) ? "--" : id(parameter_state_54).state));
+      text(id(parameter_value_55), ((id(parameter_state_55).state.empty() || id(parameter_state_55).state == "unknown" || id(parameter_state_55).state == "unavailable" || !ha) ? "--" : id(parameter_state_55).state));
+      text(id(parameter_value_56), ((id(parameter_state_56).state.empty() || id(parameter_state_56).state == "unknown" || id(parameter_state_56).state == "unavailable" || !ha) ? "--" : id(parameter_state_56).state));
+      text(id(parameter_value_57), ((id(parameter_state_57).state.empty() || id(parameter_state_57).state == "unknown" || id(parameter_state_57).state == "unavailable" || !ha) ? "--" : id(parameter_state_57).state));
+      text(id(parameter_value_58), ((id(parameter_state_58).state.empty() || id(parameter_state_58).state == "unknown" || id(parameter_state_58).state == "unavailable" || !ha) ? "--" : id(parameter_state_58).state));
+      text(id(parameter_value_59), ((id(parameter_state_59).state.empty() || id(parameter_state_59).state == "unknown" || id(parameter_state_59).state == "unavailable" || !ha) ? "--" : id(parameter_state_59).state));
+      text(id(parameter_value_60), ((id(parameter_state_60).state.empty() || id(parameter_state_60).state == "unknown" || id(parameter_state_60).state == "unavailable" || !ha) ? "--" : id(parameter_state_60).state));
+      text(id(parameter_value_61), ((id(parameter_state_61).state.empty() || id(parameter_state_61).state == "unknown" || id(parameter_state_61).state == "unavailable" || !ha) ? "--" : id(parameter_state_61).state));
+      text(id(parameter_value_62), ((id(parameter_state_62).state.empty() || id(parameter_state_62).state == "unknown" || id(parameter_state_62).state == "unavailable" || !ha) ? "--" : id(parameter_state_62).state));
+      text(id(parameter_value_63), ((id(parameter_state_63).state.empty() || id(parameter_state_63).state == "unknown" || id(parameter_state_63).state == "unavailable" || !ha) ? "--" : id(parameter_state_63).state));
+      text(id(parameter_value_64), ((id(parameter_state_64).state.empty() || id(parameter_state_64).state == "unknown" || id(parameter_state_64).state == "unavailable" || !ha) ? "--" : id(parameter_state_64).state));
+      text(id(parameter_value_65), ((id(parameter_state_65).state.empty() || id(parameter_state_65).state == "unknown" || id(parameter_state_65).state == "unavailable" || !ha) ? "--" : id(parameter_state_65).state));
+      text(id(parameter_value_66), ((id(parameter_state_66).state.empty() || id(parameter_state_66).state == "unknown" || id(parameter_state_66).state == "unavailable" || !ha) ? "--" : id(parameter_state_66).state));
+      text(id(parameter_value_67), ((id(parameter_state_67).state.empty() || id(parameter_state_67).state == "unknown" || id(parameter_state_67).state == "unavailable" || !ha) ? "--" : id(parameter_state_67).state));
+      text(id(parameter_value_68), ((id(parameter_state_68).state.empty() || id(parameter_state_68).state == "unknown" || id(parameter_state_68).state == "unavailable" || !ha) ? "--" : id(parameter_state_68).state));
+      text(id(parameter_value_69), ((id(parameter_state_69).state.empty() || id(parameter_state_69).state == "unknown" || id(parameter_state_69).state == "unavailable" || !ha) ? "--" : id(parameter_state_69).state));
+      text(id(parameter_value_70), ((id(parameter_state_70).state.empty() || id(parameter_state_70).state == "unknown" || id(parameter_state_70).state == "unavailable" || !ha) ? "--" : id(parameter_state_70).state));
+      text(id(parameter_value_71), ((id(parameter_state_71).state.empty() || id(parameter_state_71).state == "unknown" || id(parameter_state_71).state == "unavailable" || !ha) ? "--" : id(parameter_state_71).state));
+      text(id(parameter_value_72), ((id(parameter_state_72).state.empty() || id(parameter_state_72).state == "unknown" || id(parameter_state_72).state == "unavailable" || !ha) ? "--" : id(parameter_state_72).state));
+      text(id(parameter_value_73), ((id(parameter_state_73).state.empty() || id(parameter_state_73).state == "unknown" || id(parameter_state_73).state == "unavailable" || !ha) ? "--" : id(parameter_state_73).state));
+      text(id(parameter_value_74), ((id(parameter_state_74).state.empty() || id(parameter_state_74).state == "unknown" || id(parameter_state_74).state == "unavailable" || !ha) ? "--" : id(parameter_state_74).state));
+      text(id(parameter_value_75), ((id(parameter_state_75).state.empty() || id(parameter_state_75).state == "unknown" || id(parameter_state_75).state == "unavailable" || !ha) ? "--" : id(parameter_state_75).state));
+      text(id(parameter_value_76), ((id(parameter_state_76).state.empty() || id(parameter_state_76).state == "unknown" || id(parameter_state_76).state == "unavailable" || !ha) ? "--" : id(parameter_state_76).state));
+      text(id(parameter_value_77), ((id(parameter_state_77).state.empty() || id(parameter_state_77).state == "unknown" || id(parameter_state_77).state == "unavailable" || !ha) ? "--" : id(parameter_state_77).state));
+      text(id(parameter_value_78), ((id(parameter_state_78).state.empty() || id(parameter_state_78).state == "unknown" || id(parameter_state_78).state == "unavailable" || !ha) ? "--" : id(parameter_state_78).state));
+      text(id(parameter_value_79), ((id(parameter_state_79).state.empty() || id(parameter_state_79).state == "unknown" || id(parameter_state_79).state == "unavailable" || !ha) ? "--" : (id(parameters_unlocked) ? id(parameter_state_79).state : std::string("****"))));
+      text(id(parameter_value_80), ((id(parameter_state_80).state.empty() || id(parameter_state_80).state == "unknown" || id(parameter_state_80).state == "unavailable" || !ha) ? "--" : (id(parameters_unlocked) ? id(parameter_state_80).state : std::string("****"))));
+      text(id(parameter_value_81), ((id(parameter_state_81).state.empty() || id(parameter_state_81).state == "unknown" || id(parameter_state_81).state == "unavailable" || !ha) ? "--" : id(parameter_state_81).state));
+      text(id(parameter_value_82), ((id(parameter_state_82).state.empty() || id(parameter_state_82).state == "unknown" || id(parameter_state_82).state == "unavailable" || !ha) ? "--" : id(parameter_state_82).state));
+      text(id(parameter_value_83), ((id(parameter_state_83).state.empty() || id(parameter_state_83).state == "unknown" || id(parameter_state_83).state == "unavailable" || !ha) ? "--" : id(parameter_state_83).state));
+      text(id(parameter_value_84), ((!ha || id(parameter_state_84).state.empty() || id(parameter_state_84).state=="unknown" || id(parameter_state_84).state=="unavailable") ? "--" : id(parameter_state_84).state));
+      text(id(parameter_value_85), ((!ha || id(parameter_state_85).state.empty() || id(parameter_state_85).state=="unknown" || id(parameter_state_85).state=="unavailable") ? "--" : id(parameter_state_85).state));
+      text(id(parameter_value_86), ((!ha || id(parameter_state_86).state.empty() || id(parameter_state_86).state=="unknown" || id(parameter_state_86).state=="unavailable") ? "--" : id(parameter_state_86).state));
+      text(id(parameter_value_87), ((!ha || id(parameter_state_87).state.empty() || id(parameter_state_87).state=="unknown" || id(parameter_state_87).state=="unavailable") ? "--" : id(parameter_state_87).state));
+      text(id(parameter_value_88), ((!ha || id(parameter_state_88).state.empty() || id(parameter_state_88).state=="unknown" || id(parameter_state_88).state=="unavailable") ? "--" : id(parameter_state_88).state));
+      text(id(parameter_value_89), ((!ha || id(parameter_state_89).state.empty() || id(parameter_state_89).state=="unknown" || id(parameter_state_89).state=="unavailable") ? "--" : id(parameter_state_89).state));
+      lv_label_set_text(id(parameter_lock_label), id(parameters_unlocked) ? "ODKLENJENO" : "ZAKLENJENO");
+      if (!ha) id(lock_parameters).execute();
   - if:
       condition:
         lambda: !lambda |-
@@ -1033,6 +1505,9 @@ script:
 - id: exit_settings
   mode: single
   then:
+  - lvgl.widget.hide:
+    - parameter_pin_dialog
+    - parameter_editor
   - if:
       condition:
         lambda: !lambda |-
@@ -2020,6 +2495,10 @@ script:
 - id: show_clock
   mode: single
   then:
+  - lvgl.widget.hide:
+    - parameter_pin_dialog
+    - parameter_editor
+  - script.execute: lock_parameters
   - lambda: !lambda |-
       id(screen_mode) = 1;
   - lvgl.widget.hide: &id001
@@ -2035,6 +2514,9 @@ script:
 - id: sleep_panel
   mode: single
   then:
+  - lvgl.widget.hide:
+    - parameter_pin_dialog
+    - parameter_editor
   - lvgl.widget.hide: *id001
   - lvgl.page.show: clock_page
   - lambda: !lambda |-
@@ -2071,23 +2553,22 @@ script:
       data:
         type: daily
       data_template:
-        entity_id: |-
-          {% set configured = '${weather_entity}' %}
-          {% set sources = states.weather | map(attribute='entity_id') | list %}
-          {{ configured if configured in sources else sources | join(',') }}
+        entity_id: '{% set configured = ''${weather_entity}'' %}
+
+          {% set sources = states.weather | map(attribute=''entity_id'') | list %}
+
+          {{ configured if configured in sources else sources | join('','') }}'
       capture_response: true
-      response_template: |-
-        {% set ns = namespace(entries=[]) %}
-        {% for entity, result in response.items() %}
-          {% set f = namespace(rows=[]) %}
-          {% for day in result.get('forecast', [])[:6] %}
-            {% set stamp = as_timestamp(day.get('datetime'), 0) %}
-            {% set row = dict(day, display_date=stamp | timestamp_custom('%d.%m.', true), display_weekday=stamp | timestamp_custom('%w', true)) %}
-            {% set f.rows = f.rows + [row] %}
-          {% endfor %}
-          {% set ns.entries = ns.entries + [{'entity_id': entity, 'condition': states(entity), 'temperature': state_attr(entity, 'temperature'), 'humidity': state_attr(entity, 'humidity'), 'name': state_attr(entity, 'friendly_name'), 'pressure': state_attr(entity, 'pressure'), 'pressure_unit': state_attr(entity, 'pressure_unit'), 'wind_speed': state_attr(entity, 'wind_speed'), 'wind_unit': state_attr(entity, 'wind_speed_unit'), 'wind_bearing': state_attr(entity, 'wind_bearing'), 'unit': state_attr(entity, 'temperature_unit'), 'forecast': f.rows}] %}
-        {% endfor %}
-        {{ {'entries': ns.entries} | to_json }}
+      response_template: "{% set ns = namespace(entries=[]) %}\n{% for entity, result in response.items() %}\n \
+        \ {% set f = namespace(rows=[]) %}\n  {% for day in result.get('forecast', [])[:6] %}\n    {% set stamp\
+        \ = as_timestamp(day.get('datetime'), 0) %}\n    {% set row = dict(day, display_date=stamp | timestamp_custom('%d.%m.',\
+        \ true), display_weekday=stamp | timestamp_custom('%w', true)) %}\n    {% set f.rows = f.rows + [row] %}\n\
+        \  {% endfor %}\n  {% set ns.entries = ns.entries + [{'entity_id': entity, 'condition': states(entity),\
+        \ 'temperature': state_attr(entity, 'temperature'), 'humidity': state_attr(entity, 'humidity'), 'name':\
+        \ state_attr(entity, 'friendly_name'), 'pressure': state_attr(entity, 'pressure'), 'pressure_unit': state_attr(entity,\
+        \ 'pressure_unit'), 'wind_speed': state_attr(entity, 'wind_speed'), 'wind_unit': state_attr(entity, 'wind_speed_unit'),\
+        \ 'wind_bearing': state_attr(entity, 'wind_bearing'), 'unit': state_attr(entity, 'temperature_unit'), 'forecast':\
+        \ f.rows}] %}\n{% endfor %}\n{{ {'entries': ns.entries} | to_json }}"
       on_success:
       - lambda: !lambda |2
 
@@ -2180,23 +2661,22 @@ script:
       data:
         type: hourly
       data_template:
-        entity_id: |-
-          {% set configured = '${weather_entity}' %}
-          {% set sources = states.weather | map(attribute='entity_id') | list %}
-          {{ configured if configured in sources else sources | join(',') }}
+        entity_id: '{% set configured = ''${weather_entity}'' %}
+
+          {% set sources = states.weather | map(attribute=''entity_id'') | list %}
+
+          {{ configured if configured in sources else sources | join('','') }}'
       capture_response: true
-      response_template: |-
-        {% set ns = namespace(entries=[]) %}
-        {% for entity, result in response.items() %}
-          {% set f = namespace(rows=[]) %}
-          {% for day in result.get('forecast', [])[:6] %}
-            {% set stamp = as_timestamp(day.get('datetime'), 0) %}
-            {% set row = dict(day, display_date=stamp | timestamp_custom('%H:%M', true)) %}
-            {% set f.rows = f.rows + [row] %}
-          {% endfor %}
-          {% set ns.entries = ns.entries + [{'entity_id': entity, 'condition': states(entity), 'temperature': state_attr(entity, 'temperature'), 'humidity': state_attr(entity, 'humidity'), 'name': state_attr(entity, 'friendly_name'), 'pressure': state_attr(entity, 'pressure'), 'pressure_unit': state_attr(entity, 'pressure_unit'), 'wind_speed': state_attr(entity, 'wind_speed'), 'wind_unit': state_attr(entity, 'wind_speed_unit'), 'wind_bearing': state_attr(entity, 'wind_bearing'), 'unit': state_attr(entity, 'temperature_unit'), 'forecast': f.rows}] %}
-        {% endfor %}
-        {{ {'entries': ns.entries} | to_json }}
+      response_template: "{% set ns = namespace(entries=[]) %}\n{% for entity, result in response.items() %}\n \
+        \ {% set f = namespace(rows=[]) %}\n  {% for day in result.get('forecast', [])[:6] %}\n    {% set stamp\
+        \ = as_timestamp(day.get('datetime'), 0) %}\n    {% set row = dict(day, display_date=stamp | timestamp_custom('%H:%M',\
+        \ true)) %}\n    {% set f.rows = f.rows + [row] %}\n  {% endfor %}\n  {% set ns.entries = ns.entries + [{'entity_id':\
+        \ entity, 'condition': states(entity), 'temperature': state_attr(entity, 'temperature'), 'humidity': state_attr(entity,\
+        \ 'humidity'), 'name': state_attr(entity, 'friendly_name'), 'pressure': state_attr(entity, 'pressure'),\
+        \ 'pressure_unit': state_attr(entity, 'pressure_unit'), 'wind_speed': state_attr(entity, 'wind_speed'),\
+        \ 'wind_unit': state_attr(entity, 'wind_speed_unit'), 'wind_bearing': state_attr(entity, 'wind_bearing'),\
+        \ 'unit': state_attr(entity, 'temperature_unit'), 'forecast': f.rows}] %}\n{% endfor %}\n{{ {'entries':\
+        \ ns.entries} | to_json }}"
       on_success:
       - lambda: !lambda |2
 
@@ -2293,7 +2773,7 @@ script:
         id(clock_open_settings).execute();
         return;
       }
-      if (id(panel_touch_down) || id(save_busy) || id(turbo_busy)) return;
+      if (id(panel_touch_down) || id(save_busy) || id(turbo_busy) || id(parameter_busy)) return;
       const uint32_t inactive = now - id(last_user_activity);
       if (id(screen_mode) == 0 && inactive >= ${screensaver_after_ms}UL) {
         id(settings_active) = false;
@@ -2306,45 +2786,768 @@ script:
         if ((id(clock_manual) && now - id(clock_wake_started) >= ${clock_wake_ms}UL) ||
             (!id(clock_manual) && inactive >= ${display_off_after_ms}UL)) id(sleep_panel).execute();
       }
-- id: password_append
-  mode: single
-  parameters:
-    digit: int
-  then:
-  - lambda: !lambda |-
-      if (id(password_buffer).length() < 4) id(password_buffer) += std::to_string(digit);
-      std::string d = id(password_buffer);
-      while (d.length() < 4) d += "_";
-      lv_label_set_text(id(password_display), d.c_str());
-- id: password_clear
+- id: lock_parameters
   mode: single
   then:
   - lambda: !lambda |-
-      id(password_buffer).clear();
-      lv_label_set_text(id(password_display), "____");
-- id: password_verify
+      id(parameters_unlocked) = false; lv_textarea_set_text(id(parameter_pin_input), "");
+- id: open_parameter
   mode: single
   then:
   - lambda: !lambda |-
-      if (id(password_buffer) == "${admin_password}") {
-        id(password_ok) = true;
-      } else {
-        id(password_ok) = false;
-        lv_label_set_text(id(password_display), "NAPACNO");
+      if (id(parameter_busy) || index<0 || index>=90) return;
+      id(parameter_index) = index;
+      if (!id(parameters_unlocked)) {
+       lv_textarea_set_text(id(parameter_pin_input), "");
+       lv_label_set_text(id(parameter_pin_status), "Za spremembe vnesi PIN");
+       lv_obj_clear_flag(id(parameter_pin_dialog), LV_OBJ_FLAG_HIDDEN);
+       return;
       }
-      id(password_buffer).clear();
+      if (!id(panel_api).is_connected_with_state_subscription()) return;
+      switch(index) {
+      case 0:
+       id(parameter_entity) = "number.nlw_n_ct_dhw"; id(parameter_base) = id(parameter_state_0).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-CT-DHW");
+      id(parameter_min)=10.0f; id(parameter_max)=60.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 10.0 ... 60.0   korak: 1.0");
+      break;
+      case 1:
+       id(parameter_entity) = "number.nlw_n_ct_hl"; id(parameter_base) = id(parameter_state_1).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-CT-Hl");
+      id(parameter_min)=10.0f; id(parameter_max)=25.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 10.0 ... 25.0   korak: 1.0");
+      break;
+      case 2:
+       id(parameter_entity) = "number.nlw_n_ct_ogr"; id(parameter_base) = id(parameter_state_2).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-CT-Ogr");
+      id(parameter_min)=10.0f; id(parameter_max)=55.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 10.0 ... 55.0   korak: 1.0");
+      break;
+      case 3:
+       id(parameter_entity) = "number.nlw_n_ct_pro"; id(parameter_base) = id(parameter_state_3).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-CT-Pro");
+      id(parameter_min)=18.0f; id(parameter_max)=35.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 18.0 ... 35.0   korak: 1.0");
+      break;
+      case 4:
+       id(parameter_entity) = "number.nlw_n_p06_hys_ac"; id(parameter_base) = id(parameter_state_4).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P06-Hys-AC");
+      id(parameter_min)=1.0f; id(parameter_max)=15.0f; id(parameter_step)=0.5f;
+      lv_label_set_text(id(parameter_limits), "Meje: 1.0 ... 15.0   korak: 0.5");
+      break;
+      case 5:
+       id(parameter_entity) = "number.nlw_n_p07_hys_dhw"; id(parameter_base) = id(parameter_state_5).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P07-Hys-DHW");
+      id(parameter_min)=2.0f; id(parameter_max)=15.0f; id(parameter_step)=0.5f;
+      lv_label_set_text(id(parameter_limits), "Meje: 2.0 ... 15.0   korak: 0.5");
+      break;
+      case 6:
+       id(parameter_entity) = "number.nlw_n_p09_f_dhw_max"; id(parameter_base) = id(parameter_state_6).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P09-F-DHW-Max");
+      id(parameter_min)=2.0f; id(parameter_max)=10.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 2.0 ... 10.0   korak: 1.0");
+      break;
+      case 7:
+       id(parameter_entity) = "number.nlw_n_p10_ster_int"; id(parameter_base) = id(parameter_state_7).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P10-Ster-Int");
+      id(parameter_min)=1.0f; id(parameter_max)=99.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 1.0 ... 99.0   korak: 1.0");
+      break;
+      case 8:
+       id(parameter_entity) = "number.nlw_n_p11_ster_ura_zac"; id(parameter_base) = id(parameter_state_8).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P11-Ster-Ura-Zac");
+      id(parameter_min)=0.0f; id(parameter_max)=23.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 0.0 ... 23.0   korak: 1.0");
+      break;
+      case 9:
+       id(parameter_entity) = "number.nlw_n_p12_ster_cas"; id(parameter_base) = id(parameter_state_9).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P12-Ster-Cas");
+      id(parameter_min)=5.0f; id(parameter_max)=99.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 5.0 ... 99.0   korak: 1.0");
+      break;
+      case 10:
+       id(parameter_entity) = "number.nlw_n_p13_ster_t"; id(parameter_base) = id(parameter_state_10).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P13-Ster-T");
+      id(parameter_min)=50.0f; id(parameter_max)=75.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 50.0 ... 75.0   korak: 1.0");
+      break;
+      case 11:
+       id(parameter_entity) = "select.nlw_n_p14_ster_vkl_roc"; id(parameter_base) = id(parameter_state_11).state; id(parameter_numeric) = false;
+       lv_label_set_text(id(parameter_title), "N-P14-Ster-Vkl-Roc");
+      id(parameter_options).set_options({"Brez izvedbe", "Izvedi", "Funkcija ni veljavna"});
+      if (id(parameter_base) == "Brez izvedbe") lv_dropdown_set_selected(id(parameter_options).obj, 0);
+      if (id(parameter_base) == "Izvedi") lv_dropdown_set_selected(id(parameter_options).obj, 1);
+      if (id(parameter_base) == "Funkcija ni veljavna") lv_dropdown_set_selected(id(parameter_options).obj, 2);
+      lv_label_set_text(id(parameter_limits), "Izberi vrednost in pritisni POTRDI.");
+      break;
+      case 12:
+       id(parameter_entity) = "select.nlw_n_p16_vp_dhw_rez"; id(parameter_base) = id(parameter_state_12).state; id(parameter_numeric) = false;
+       lv_label_set_text(id(parameter_title), "N-P16-VP-DHW-Rez");
+      id(parameter_options).set_options({"Onemogoceno", "Casovno", "Temperaturna razlika", "Casovno + temperaturna razlika"});
+      if (id(parameter_base) == "Onemogoceno") lv_dropdown_set_selected(id(parameter_options).obj, 0);
+      if (id(parameter_base) == "Casovno") lv_dropdown_set_selected(id(parameter_options).obj, 1);
+      if (id(parameter_base) == "Temperaturna razlika") lv_dropdown_set_selected(id(parameter_options).obj, 2);
+      if (id(parameter_base) == "Casovno + temperaturna razlika") lv_dropdown_set_selected(id(parameter_options).obj, 3);
+      lv_label_set_text(id(parameter_limits), "Izberi vrednost in pritisni POTRDI.");
+      break;
+      case 13:
+       id(parameter_entity) = "number.nlw_n_p17_dt_vp_dhw_vkl"; id(parameter_base) = id(parameter_state_13).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P17-DT-VP-DHW-Vkl");
+      id(parameter_min)=0.0f; id(parameter_max)=20.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 0.0 ... 20.0   korak: 1.0");
+      break;
+      case 14:
+       id(parameter_entity) = "number.nlw_n_p18_ct_au_ogr_max"; id(parameter_base) = id(parameter_state_14).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P18-CT-AU-Ogr-Max");
+      id(parameter_min)=35.0f; id(parameter_max)=50.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 35.0 ... 50.0   korak: 1.0");
+      break;
+      case 15:
+       id(parameter_entity) = "number.nlw_n_p19_ct_au_ogr_odm"; id(parameter_base) = id(parameter_state_15).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P19-CT-AU-Ogr-Odm");
+      id(parameter_min)=-15.0f; id(parameter_max)=15.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: -15.0 ... 15.0   korak: 1.0");
+      break;
+      case 16:
+       id(parameter_entity) = "number.nlw_n_p21_noc_ura_zac"; id(parameter_base) = id(parameter_state_16).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P21-Noc-Ura-Zac");
+      id(parameter_min)=0.0f; id(parameter_max)=23.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 0.0 ... 23.0   korak: 1.0");
+      break;
+      case 17:
+       id(parameter_entity) = "number.nlw_n_p22_noc_ura_kon"; id(parameter_base) = id(parameter_state_17).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P22-Noc-Ura-Kon");
+      id(parameter_min)=0.0f; id(parameter_max)=23.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 0.0 ... 23.0   korak: 1.0");
+      break;
+      case 18:
+       id(parameter_entity) = "select.nlw_n_p24_vp_rez"; id(parameter_base) = id(parameter_state_18).state; id(parameter_numeric) = false;
+       lv_label_set_text(id(parameter_title), "N-P24-VP-Rez");
+      id(parameter_options).set_options({"Neprekinjeno", "Ustavitev pri temperaturi", "15 min izklop / 1 min vklop"});
+      if (id(parameter_base) == "Neprekinjeno") lv_dropdown_set_selected(id(parameter_options).obj, 0);
+      if (id(parameter_base) == "Ustavitev pri temperaturi") lv_dropdown_set_selected(id(parameter_options).obj, 1);
+      if (id(parameter_base) == "15 min izklop / 1 min vklop") lv_dropdown_set_selected(id(parameter_options).obj, 2);
+      lv_label_set_text(id(parameter_limits), "Izberi vrednost in pritisni POTRDI.");
+      break;
+      case 19:
+       id(parameter_entity) = "number.nlw_n_p25_vp_protizmrz_cas"; id(parameter_base) = id(parameter_state_19).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P25-VP-Protizmrz-Cas");
+      id(parameter_min)=5.0f; id(parameter_max)=50.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 5.0 ... 50.0   korak: 1.0");
+      break;
+      case 20:
+       id(parameter_entity) = "number.nlw_n_p26_dt_vp_reg"; id(parameter_base) = id(parameter_state_20).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P26-DT-VP-Reg");
+      id(parameter_min)=3.0f; id(parameter_max)=8.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 3.0 ... 8.0   korak: 1.0");
+      break;
+      case 21:
+       id(parameter_entity) = "number.nlw_n_p27_hit_vp_pwm_min"; id(parameter_base) = id(parameter_state_21).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P27-Hit-VP-PWM-Min");
+      id(parameter_min)=2.0f; id(parameter_max)=8.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 2.0 ... 8.0   korak: 1.0");
+      break;
+      case 22:
+       id(parameter_entity) = "number.nlw_n_p28_t_gr_ac_zun_vkl"; id(parameter_base) = id(parameter_state_22).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P28-T-Gr-AC-Zun-Vkl");
+      id(parameter_min)=-30.0f; id(parameter_max)=20.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: -30.0 ... 20.0   korak: 1.0");
+      break;
+      case 23:
+       id(parameter_entity) = "number.nlw_n_p29_t_gr_dhw_zun_vkl"; id(parameter_base) = id(parameter_state_23).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P29-T-Gr-DHW-Zun-Vkl");
+      id(parameter_min)=-30.0f; id(parameter_max)=20.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: -30.0 ... 20.0   korak: 1.0");
+      break;
+      case 24:
+       id(parameter_entity) = "number.nlw_n_p30_dt_gr_izkl_odm"; id(parameter_base) = id(parameter_state_24).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P30-DT-Gr-Izkl-Odm");
+      id(parameter_min)=1.0f; id(parameter_max)=15.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 1.0 ... 15.0   korak: 1.0");
+      break;
+      case 25:
+       id(parameter_entity) = "select.nlw_n_p31_e2_funk"; id(parameter_base) = id(parameter_state_25).state; id(parameter_numeric) = false;
+       lv_label_set_text(id(parameter_title), "N-P31-E2-Funk");
+      id(parameter_options).set_options({"Elektricni grelec", "Drugi vir toplote"});
+      if (id(parameter_base) == "Elektricni grelec") lv_dropdown_set_selected(id(parameter_options).obj, 0);
+      if (id(parameter_base) == "Drugi vir toplote") lv_dropdown_set_selected(id(parameter_options).obj, 1);
+      lv_label_set_text(id(parameter_limits), "Izberi vrednost in pritisni POTRDI.");
+      break;
+      case 26:
+       id(parameter_entity) = "number.nlw_n_p32_t_vir2_vkl"; id(parameter_base) = id(parameter_state_26).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P32-T-Vir2-Vkl");
+      id(parameter_min)=-30.0f; id(parameter_max)=20.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: -30.0 ... 20.0   korak: 1.0");
+      break;
+      case 27:
+       id(parameter_entity) = "number.nlw_n_p33_t_ac_protizmrz"; id(parameter_base) = id(parameter_state_27).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P33-T-AC-Protizmrz");
+      id(parameter_min)=-15.0f; id(parameter_max)=5.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: -15.0 ... 5.0   korak: 1.0");
+      break;
+      case 28:
+       id(parameter_entity) = "select.nlw_n_p34_odt_rez"; id(parameter_base) = id(parameter_state_28).state; id(parameter_numeric) = false;
+       lv_label_set_text(id(parameter_title), "N-P34-Odt-Rez");
+      id(parameter_options).set_options({"Nacin 1", "Nacin 2", "Rocno"});
+      if (id(parameter_base) == "Nacin 1") lv_dropdown_set_selected(id(parameter_options).obj, 0);
+      if (id(parameter_base) == "Nacin 2") lv_dropdown_set_selected(id(parameter_options).obj, 1);
+      if (id(parameter_base) == "Rocno") lv_dropdown_set_selected(id(parameter_options).obj, 2);
+      lv_label_set_text(id(parameter_limits), "Izberi vrednost in pritisni POTRDI.");
+      break;
+      case 29:
+       id(parameter_entity) = "number.nlw_n_p35_t_odt_vkl"; id(parameter_base) = id(parameter_state_29).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P35-T-Odt-Vkl");
+      id(parameter_min)=-8.0f; id(parameter_max)=2.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: -8.0 ... 2.0   korak: 1.0");
+      break;
+      case 30:
+       id(parameter_entity) = "select.nlw_n_p36_odt_int_mnoz"; id(parameter_base) = id(parameter_state_30).state; id(parameter_numeric) = false;
+       lv_label_set_text(id(parameter_title), "N-P36-Odt-Int-Mnoz");
+      id(parameter_options).set_options({"Brez odtaljevanja", "x1", "x2", "x3", "x4"});
+      if (id(parameter_base) == "Brez odtaljevanja") lv_dropdown_set_selected(id(parameter_options).obj, 0);
+      if (id(parameter_base) == "x1") lv_dropdown_set_selected(id(parameter_options).obj, 1);
+      if (id(parameter_base) == "x2") lv_dropdown_set_selected(id(parameter_options).obj, 2);
+      if (id(parameter_base) == "x3") lv_dropdown_set_selected(id(parameter_options).obj, 3);
+      if (id(parameter_base) == "x4") lv_dropdown_set_selected(id(parameter_options).obj, 4);
+      lv_label_set_text(id(parameter_limits), "Izberi vrednost in pritisni POTRDI.");
+      break;
+      case 31:
+       id(parameter_entity) = "number.nlw_n_p37_odt_int_prvi"; id(parameter_base) = id(parameter_state_31).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P37-Odt-Int-Prvi");
+      id(parameter_min)=15.0f; id(parameter_max)=99.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 15.0 ... 99.0   korak: 1.0");
+      break;
+      case 32:
+       id(parameter_entity) = "number.nlw_n_p38_f_komp_odt"; id(parameter_base) = id(parameter_state_32).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P38-F-Komp-Odt");
+      id(parameter_min)=30.0f; id(parameter_max)=90.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 30.0 ... 90.0   korak: 1.0");
+      break;
+      case 33:
+       id(parameter_entity) = "number.nlw_n_p39_t_odt_izkl"; id(parameter_base) = id(parameter_state_33).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P39-T-Odt-Izkl");
+      id(parameter_min)=5.0f; id(parameter_max)=30.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 5.0 ... 30.0   korak: 1.0");
+      break;
+      case 34:
+       id(parameter_entity) = "number.nlw_n_p40_odt_cas_max"; id(parameter_base) = id(parameter_state_34).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P40-Odt-Cas-Max");
+      id(parameter_min)=2.0f; id(parameter_max)=20.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 2.0 ... 20.0   korak: 1.0");
+      break;
+      case 35:
+       id(parameter_entity) = "number.nlw_n_p41_dt_odt_rez2"; id(parameter_base) = id(parameter_state_35).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P41-DT-Odt-Rez2");
+      id(parameter_min)=0.0f; id(parameter_max)=10.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 0.0 ... 10.0   korak: 1.0");
+      break;
+      case 36:
+       id(parameter_entity) = "number.nlw_n_p42_dp_odt_rez2"; id(parameter_base) = id(parameter_state_36).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P42-DP-Odt-Rez2");
+      id(parameter_min)=0.01f; id(parameter_max)=1.0f; id(parameter_step)=0.01f;
+      lv_label_set_text(id(parameter_limits), "Meje: 0.01 ... 1.0   korak: 0.01");
+      break;
+      case 37:
+       id(parameter_entity) = "number.nlw_n_p43_rpm_vent_ec_max"; id(parameter_base) = id(parameter_state_37).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P43-RPM-Vent-EC-Max");
+      id(parameter_min)=500.0f; id(parameter_max)=1500.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 500.0 ... 1500.0   korak: 1.0");
+      break;
+      case 38:
+       id(parameter_entity) = "number.nlw_n_p44_dt_vent_ogr_reg"; id(parameter_base) = id(parameter_state_38).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P44-DT-Vent-Ogr-Reg");
+      id(parameter_min)=2.0f; id(parameter_max)=15.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 2.0 ... 15.0   korak: 1.0");
+      break;
+      case 39:
+       id(parameter_entity) = "number.nlw_n_p45_dt_vent_hl_reg"; id(parameter_base) = id(parameter_state_39).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P45-DT-Vent-Hl-Reg");
+      id(parameter_min)=3.0f; id(parameter_max)=18.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 3.0 ... 18.0   korak: 1.0");
+      break;
+      case 40:
+       id(parameter_entity) = "select.nlw_n_p46_vent_ec_rez"; id(parameter_base) = id(parameter_state_40).state; id(parameter_numeric) = false;
+       lv_label_set_text(id(parameter_title), "N-P46-Vent-EC-Rez");
+      id(parameter_options).set_options({"Rocno", "Samodejno"});
+      if (id(parameter_base) == "Rocno") lv_dropdown_set_selected(id(parameter_options).obj, 0);
+      if (id(parameter_base) == "Samodejno") lv_dropdown_set_selected(id(parameter_options).obj, 1);
+      lv_label_set_text(id(parameter_limits), "Izberi vrednost in pritisni POTRDI.");
+      break;
+      case 41:
+       id(parameter_entity) = "number.nlw_n_p47_rpm_vent_ec_roc"; id(parameter_base) = id(parameter_state_41).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P47-RPM-Vent-EC-Roc");
+      id(parameter_min)=0.0f; id(parameter_max)=1500.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 0.0 ... 1500.0   korak: 1.0");
+      break;
+      case 42:
+       id(parameter_entity) = "number.nlw_n_p48_komp_model"; id(parameter_base) = id(parameter_state_42).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P48-Komp-Model");
+      id(parameter_min)=0.0f; id(parameter_max)=999.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 0.0 ... 999.0   korak: 1.0");
+      break;
+      case 43:
+       id(parameter_entity) = "select.nlw_n_p49_f_rez"; id(parameter_base) = id(parameter_state_43).state; id(parameter_numeric) = false;
+       lv_label_set_text(id(parameter_title), "N-P49-F-Rez");
+      id(parameter_options).set_options({"Rocno", "Samodejno"});
+      if (id(parameter_base) == "Rocno") lv_dropdown_set_selected(id(parameter_options).obj, 0);
+      if (id(parameter_base) == "Samodejno") lv_dropdown_set_selected(id(parameter_options).obj, 1);
+      lv_label_set_text(id(parameter_limits), "Izberi vrednost in pritisni POTRDI.");
+      break;
+      case 44:
+       id(parameter_entity) = "number.nlw_n_p50_f_komp_test"; id(parameter_base) = id(parameter_state_44).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P50-F-Komp-Test");
+      id(parameter_min)=10.0f; id(parameter_max)=100.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 10.0 ... 100.0   korak: 1.0");
+      break;
+      case 45:
+       id(parameter_entity) = "number.nlw_n_p51_i_komp_omej"; id(parameter_base) = id(parameter_state_45).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P51-I-Komp-Omej");
+      id(parameter_min)=1.0f; id(parameter_max)=50.0f; id(parameter_step)=0.1f;
+      lv_label_set_text(id(parameter_limits), "Meje: 1.0 ... 50.0   korak: 0.1");
+      break;
+      case 46:
+       id(parameter_entity) = "number.nlw_n_p52_i_komp_zniz"; id(parameter_base) = id(parameter_state_46).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P52-I-Komp-Zniz");
+      id(parameter_min)=1.0f; id(parameter_max)=50.0f; id(parameter_step)=0.1f;
+      lv_label_set_text(id(parameter_limits), "Meje: 1.0 ... 50.0   korak: 0.1");
+      break;
+      case 47:
+       id(parameter_entity) = "number.nlw_n_p53_i_komp_izkl"; id(parameter_base) = id(parameter_state_47).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P53-I-Komp-Izkl");
+      id(parameter_min)=1.0f; id(parameter_max)=50.0f; id(parameter_step)=0.1f;
+      lv_label_set_text(id(parameter_limits), "Meje: 1.0 ... 50.0   korak: 0.1");
+      break;
+      case 48:
+       id(parameter_entity) = "number.nlw_n_p54_f_komp_max"; id(parameter_base) = id(parameter_state_48).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P54-F-Komp-Max");
+      id(parameter_min)=50.0f; id(parameter_max)=120.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 50.0 ... 120.0   korak: 1.0");
+      break;
+      case 49:
+       id(parameter_entity) = "number.nlw_n_p55_f_komp_min"; id(parameter_base) = id(parameter_state_49).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P55-F-Komp-Min");
+      id(parameter_min)=20.0f; id(parameter_max)=50.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 20.0 ... 50.0   korak: 1.0");
+      break;
+      case 50:
+       id(parameter_entity) = "select.nlw_n_p56_fs_ac_tip"; id(parameter_base) = id(parameter_state_50).state; id(parameter_numeric) = false;
+       lv_label_set_text(id(parameter_title), "N-P56-FS-AC-Tip");
+      id(parameter_options).set_options({"Pretocno stikalo", "Merilnik pretoka"});
+      if (id(parameter_base) == "Pretocno stikalo") lv_dropdown_set_selected(id(parameter_options).obj, 0);
+      if (id(parameter_base) == "Merilnik pretoka") lv_dropdown_set_selected(id(parameter_options).obj, 1);
+      lv_label_set_text(id(parameter_limits), "Izberi vrednost in pritisni POTRDI.");
+      break;
+      case 51:
+       id(parameter_entity) = "number.nlw_n_p57_q_ac_min"; id(parameter_base) = id(parameter_state_51).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P57-Q-AC-Min");
+      id(parameter_min)=3.0f; id(parameter_max)=80.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 3.0 ... 80.0   korak: 1.0");
+      break;
+      case 52:
+       id(parameter_entity) = "select.nlw_n_p58_ac_funk"; id(parameter_base) = id(parameter_state_52).state; id(parameter_numeric) = false;
+       lv_label_set_text(id(parameter_title), "N-P58-AC-Funk");
+      id(parameter_options).set_options({"Ogrevanje in hlajenje", "Samo hlajenje", "Samo ogrevanje"});
+      if (id(parameter_base) == "Ogrevanje in hlajenje") lv_dropdown_set_selected(id(parameter_options).obj, 0);
+      if (id(parameter_base) == "Samo hlajenje") lv_dropdown_set_selected(id(parameter_options).obj, 1);
+      if (id(parameter_base) == "Samo ogrevanje") lv_dropdown_set_selected(id(parameter_options).obj, 2);
+      lv_label_set_text(id(parameter_limits), "Izberi vrednost in pritisni POTRDI.");
+      break;
+      case 53:
+       id(parameter_entity) = "select.nlw_n_p59_vir_zrak_voda"; id(parameter_base) = id(parameter_state_53).state; id(parameter_numeric) = false;
+       lv_label_set_text(id(parameter_title), "N-P59-Vir-Zrak-Voda");
+      id(parameter_options).set_options({"Zracno hlajenje", "Vodni vir"});
+      if (id(parameter_base) == "Zracno hlajenje") lv_dropdown_set_selected(id(parameter_options).obj, 0);
+      if (id(parameter_base) == "Vodni vir") lv_dropdown_set_selected(id(parameter_options).obj, 1);
+      lv_label_set_text(id(parameter_limits), "Izberi vrednost in pritisni POTRDI.");
+      break;
+      case 54:
+       id(parameter_entity) = "select.nlw_n_p61_glav_rez"; id(parameter_base) = id(parameter_state_54).state; id(parameter_numeric) = false;
+       lv_label_set_text(id(parameter_title), "N-P61-Glav-Rez");
+      id(parameter_options).set_options({"Brez", "Tabela", "Rocno", "Samodejno"});
+      if (id(parameter_base) == "Brez") lv_dropdown_set_selected(id(parameter_options).obj, 0);
+      if (id(parameter_base) == "Tabela") lv_dropdown_set_selected(id(parameter_options).obj, 1);
+      if (id(parameter_base) == "Rocno") lv_dropdown_set_selected(id(parameter_options).obj, 2);
+      if (id(parameter_base) == "Samodejno") lv_dropdown_set_selected(id(parameter_options).obj, 3);
+      lv_label_set_text(id(parameter_limits), "Izberi vrednost in pritisni POTRDI.");
+      break;
+      case 55:
+       id(parameter_entity) = "number.nlw_n_p62_odpr_glav_ogr_zac"; id(parameter_base) = id(parameter_state_55).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P62-Odpr-Glav-Ogr-Zac");
+      id(parameter_min)=50.0f; id(parameter_max)=480.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 50.0 ... 480.0   korak: 1.0");
+      break;
+      case 56:
+       id(parameter_entity) = "number.nlw_n_p63_odpr_glav_hl_zac"; id(parameter_base) = id(parameter_state_56).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P63-Odpr-Glav-Hl-Zac");
+      id(parameter_min)=50.0f; id(parameter_max)=480.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 50.0 ... 480.0   korak: 1.0");
+      break;
+      case 57:
+       id(parameter_entity) = "number.nlw_n_p64_preg_glav_ogr"; id(parameter_base) = id(parameter_state_57).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P64-Preg-Glav-Ogr");
+      id(parameter_min)=-5.0f; id(parameter_max)=10.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: -5.0 ... 10.0   korak: 1.0");
+      break;
+      case 58:
+       id(parameter_entity) = "number.nlw_n_p65_preg_glav_hl"; id(parameter_base) = id(parameter_state_58).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P65-Preg-Glav-Hl");
+      id(parameter_min)=-5.0f; id(parameter_max)=10.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: -5.0 ... 10.0   korak: 1.0");
+      break;
+      case 59:
+       id(parameter_entity) = "select.nlw_n_p66_evi_rez"; id(parameter_base) = id(parameter_state_59).state; id(parameter_numeric) = false;
+       lv_label_set_text(id(parameter_title), "N-P66-EVI-Rez");
+      id(parameter_options).set_options({"Brez", "Tabela", "Rocno", "Samodejno"});
+      if (id(parameter_base) == "Brez") lv_dropdown_set_selected(id(parameter_options).obj, 0);
+      if (id(parameter_base) == "Tabela") lv_dropdown_set_selected(id(parameter_options).obj, 1);
+      if (id(parameter_base) == "Rocno") lv_dropdown_set_selected(id(parameter_options).obj, 2);
+      if (id(parameter_base) == "Samodejno") lv_dropdown_set_selected(id(parameter_options).obj, 3);
+      lv_label_set_text(id(parameter_limits), "Izberi vrednost in pritisni POTRDI.");
+      break;
+      case 60:
+       id(parameter_entity) = "number.nlw_n_p67_odpr_evi_zac"; id(parameter_base) = id(parameter_state_60).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P67-Odpr-EVI-Zac");
+      id(parameter_min)=40.0f; id(parameter_max)=480.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 40.0 ... 480.0   korak: 1.0");
+      break;
+      case 61:
+       id(parameter_entity) = "number.nlw_n_p68_t_plin_komp_izh_evi_ogr_odp"; id(parameter_base) = id(parameter_state_61).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P68-T-Plin-Komp-Izh-EVI-Ogr-Odp");
+      id(parameter_min)=50.0f; id(parameter_max)=120.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 50.0 ... 120.0   korak: 1.0");
+      break;
+      case 62:
+       id(parameter_entity) = "number.nlw_n_p69_t_plin_komp_izh_evi_hl_odp"; id(parameter_base) = id(parameter_state_62).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P69-T-Plin-Komp-Izh-EVI-Hl-Odp");
+      id(parameter_min)=50.0f; id(parameter_max)=120.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 50.0 ... 120.0   korak: 1.0");
+      break;
+      case 63:
+       id(parameter_entity) = "number.nlw_n_p70_hys_plin_komp_izh_evi_zap"; id(parameter_base) = id(parameter_state_63).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P70-Hys-Plin-Komp-Izh-EVI-Zap");
+      id(parameter_min)=2.0f; id(parameter_max)=20.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 2.0 ... 20.0   korak: 1.0");
+      break;
+      case 64:
+       id(parameter_entity) = "number.nlw_n_p71_hys_zun_evi_zap"; id(parameter_base) = id(parameter_state_64).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P71-Hys-Zun-EVI-Zap");
+      id(parameter_min)=2.0f; id(parameter_max)=10.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 2.0 ... 10.0   korak: 1.0");
+      break;
+      case 65:
+       id(parameter_entity) = "number.nlw_n_p72_t_zun_evi_ogr_odp"; id(parameter_base) = id(parameter_state_65).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P72-T-Zun-EVI-Ogr-Odp");
+      id(parameter_min)=-15.0f; id(parameter_max)=20.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: -15.0 ... 20.0   korak: 1.0");
+      break;
+      case 66:
+       id(parameter_entity) = "number.nlw_n_p73_t_zun_evi_hl_odp"; id(parameter_base) = id(parameter_state_66).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P73-T-Zun-EVI-Hl-Odp");
+      id(parameter_min)=20.0f; id(parameter_max)=80.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 20.0 ... 80.0   korak: 1.0");
+      break;
+      case 67:
+       id(parameter_entity) = "select.nlw_n_p74_p_ps_tip"; id(parameter_base) = id(parameter_state_67).state; id(parameter_numeric) = false;
+       lv_label_set_text(id(parameter_title), "N-P74-P-PS-Tip");
+      id(parameter_options).set_options({"Tlacno tipalo", "Tlacno stikalo"});
+      if (id(parameter_base) == "Tlacno tipalo") lv_dropdown_set_selected(id(parameter_options).obj, 0);
+      if (id(parameter_base) == "Tlacno stikalo") lv_dropdown_set_selected(id(parameter_options).obj, 1);
+      lv_label_set_text(id(parameter_limits), "Izberi vrednost in pritisni POTRDI.");
+      break;
+      case 68:
+       id(parameter_entity) = "number.nlw_n_p75_p_hlad_ac_omej"; id(parameter_base) = id(parameter_state_68).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P75-P-Hlad-AC-Omej");
+      id(parameter_min)=2.0f; id(parameter_max)=4.5f; id(parameter_step)=0.1f;
+      lv_label_set_text(id(parameter_limits), "Meje: 2.0 ... 4.5   korak: 0.1");
+      break;
+      case 69:
+       id(parameter_entity) = "number.nlw_n_p76_p_hlad_ac_sprost"; id(parameter_base) = id(parameter_state_69).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P76-P-Hlad-AC-Sprost");
+      id(parameter_min)=2.0f; id(parameter_max)=4.5f; id(parameter_step)=0.1f;
+      lv_label_set_text(id(parameter_limits), "Meje: 2.0 ... 4.5   korak: 0.1");
+      break;
+      case 70:
+       id(parameter_entity) = "number.nlw_n_p77_p_hlad_dhw_omej"; id(parameter_base) = id(parameter_state_70).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P77-P-Hlad-DHW-Omej");
+      id(parameter_min)=2.0f; id(parameter_max)=4.5f; id(parameter_step)=0.1f;
+      lv_label_set_text(id(parameter_limits), "Meje: 2.0 ... 4.5   korak: 0.1");
+      break;
+      case 71:
+       id(parameter_entity) = "number.nlw_n_p78_p_hlad_dhw_sprost"; id(parameter_base) = id(parameter_state_71).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P78-P-Hlad-DHW-Sprost");
+      id(parameter_min)=2.0f; id(parameter_max)=4.5f; id(parameter_step)=0.1f;
+      lv_label_set_text(id(parameter_limits), "Meje: 2.0 ... 4.5   korak: 0.1");
+      break;
+      case 72:
+       id(parameter_entity) = "number.nlw_n_p79_p_hlad_visok_zasc"; id(parameter_base) = id(parameter_state_72).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P79-P-Hlad-Visok-Zasc");
+      id(parameter_min)=2.5f; id(parameter_max)=5.0f; id(parameter_step)=0.1f;
+      lv_label_set_text(id(parameter_limits), "Meje: 2.5 ... 5.0   korak: 0.1");
+      break;
+      case 73:
+       id(parameter_entity) = "number.nlw_n_p80_p_hlad_nizek_zasc"; id(parameter_base) = id(parameter_state_73).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P80-P-Hlad-Nizek-Zasc");
+      id(parameter_min)=0.01f; id(parameter_max)=1.0f; id(parameter_step)=0.01f;
+      lv_label_set_text(id(parameter_limits), "Meje: 0.01 ... 1.0   korak: 0.01");
+      break;
+      case 74:
+       id(parameter_entity) = "number.nlw_n_p81_hys_p_hlad_visok"; id(parameter_base) = id(parameter_state_74).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P81-Hys-P-Hlad-Visok");
+      id(parameter_min)=0.2f; id(parameter_max)=1.5f; id(parameter_step)=0.01f;
+      lv_label_set_text(id(parameter_limits), "Meje: 0.2 ... 1.5   korak: 0.01");
+      break;
+      case 75:
+       id(parameter_entity) = "number.nlw_n_p82_hys_p_hlad_nizek"; id(parameter_base) = id(parameter_state_75).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P82-Hys-P-Hlad-Nizek");
+      id(parameter_min)=0.01f; id(parameter_max)=1.0f; id(parameter_step)=0.01f;
+      lv_label_set_text(id(parameter_limits), "Meje: 0.01 ... 1.0   korak: 0.01");
+      break;
+      case 76:
+       id(parameter_entity) = "select.nlw_n_p83_gr_rez"; id(parameter_base) = id(parameter_state_76).state; id(parameter_numeric) = false;
+       lv_label_set_text(id(parameter_title), "N-P83-Gr-Rez");
+      id(parameter_options).set_options({"Rocno", "Samodejno"});
+      if (id(parameter_base) == "Rocno") lv_dropdown_set_selected(id(parameter_options).obj, 0);
+      if (id(parameter_base) == "Samodejno") lv_dropdown_set_selected(id(parameter_options).obj, 1);
+      lv_label_set_text(id(parameter_limits), "Izberi vrednost in pritisni POTRDI.");
+      break;
+      case 77:
+       id(parameter_entity) = "number.nlw_n_p84_poroc_int"; id(parameter_base) = id(parameter_state_77).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P84-Poroc-Int");
+      id(parameter_min)=30.0f; id(parameter_max)=9999.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 30.0 ... 9999.0   korak: 1.0");
+      break;
+      case 78:
+       id(parameter_entity) = "select.nlw_n_p85_rst_tov"; id(parameter_base) = id(parameter_state_78).state; id(parameter_numeric) = false;
+       lv_label_set_text(id(parameter_title), "N-P85-Rst-Tov");
+      id(parameter_options).set_options({"Brez ponastavitve", "Ponastavi"});
+      if (id(parameter_base) == "Brez ponastavitve") lv_dropdown_set_selected(id(parameter_options).obj, 0);
+      if (id(parameter_base) == "Ponastavi") lv_dropdown_set_selected(id(parameter_options).obj, 1);
+      lv_label_set_text(id(parameter_limits), "Izberi vrednost in pritisni POTRDI.");
+      break;
+      case 79:
+       id(parameter_entity) = "number.nlw_n_p86_geslo_upor"; id(parameter_base) = id(parameter_state_79).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P86-Geslo-Upor");
+      id(parameter_min)=0.0f; id(parameter_max)=9999.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 0.0 ... 9999.0   korak: 1.0");
+      break;
+      case 80:
+       id(parameter_entity) = "number.nlw_n_p87_geslo_admin"; id(parameter_base) = id(parameter_state_80).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P87-Geslo-Admin");
+      id(parameter_min)=0.0f; id(parameter_max)=9999.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 0.0 ... 9999.0   korak: 1.0");
+      break;
+      case 81:
+       id(parameter_entity) = "number.nlw_n_p88_t_gr_sasija_zun_vkl"; id(parameter_base) = id(parameter_state_81).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P88-T-Gr-Sasija-Zun-Vkl");
+      id(parameter_min)=-25.0f; id(parameter_max)=2.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: -25.0 ... 2.0   korak: 1.0");
+      break;
+      case 82:
+       id(parameter_entity) = "number.nlw_n_p90_t_geo_protizmrz"; id(parameter_base) = id(parameter_state_82).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P90-T-GEO-Protizmrz");
+      id(parameter_min)=-25.0f; id(parameter_max)=20.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: -25.0 ... 20.0   korak: 1.0");
+      break;
+      case 83:
+       id(parameter_entity) = "number.nlw_n_p91_au_naklon"; id(parameter_base) = id(parameter_state_83).state; id(parameter_numeric) = true;
+       lv_label_set_text(id(parameter_title), "N-P91-AU-Naklon");
+      id(parameter_min)=0.0f; id(parameter_max)=6.0f; id(parameter_step)=1.0f;
+      lv_label_set_text(id(parameter_limits), "Meje: 0.0 ... 6.0   korak: 1.0");
+      break;
+      case 84:
+       id(parameter_entity)="switch.nlw_n_p08_au_dhw_vkl";id(parameter_base)=id(parameter_state_84).state;id(parameter_numeric)=false;
+       lv_label_set_text(id(parameter_title),"N-P08-AU-DHW-Vkl");
+       id(parameter_options).set_options({"off","on"});
+       lv_dropdown_set_selected(id(parameter_options).obj,id(parameter_base)=="on"?1:0);
+       lv_label_set_text(id(parameter_limits),"Izberi izklop (off) ali vklop (on), nato POTRDI.");
+       break;
+      case 85:
+       id(parameter_entity)="switch.nlw_n_p15_dhw_vkl";id(parameter_base)=id(parameter_state_85).state;id(parameter_numeric)=false;
+       lv_label_set_text(id(parameter_title),"N-P15-DHW-Vkl");
+       id(parameter_options).set_options({"off","on"});
+       lv_dropdown_set_selected(id(parameter_options).obj,id(parameter_base)=="on"?1:0);
+       lv_label_set_text(id(parameter_limits),"Izberi izklop (off) ali vklop (on), nato POTRDI.");
+       break;
+      case 86:
+       id(parameter_entity)="switch.nlw_n_p20_au_ogr_vkl";id(parameter_base)=id(parameter_state_86).state;id(parameter_numeric)=false;
+       lv_label_set_text(id(parameter_title),"N-P20-AU-Ogr-Vkl");
+       id(parameter_options).set_options({"off","on"});
+       lv_dropdown_set_selected(id(parameter_options).obj,id(parameter_base)=="on"?1:0);
+       lv_label_set_text(id(parameter_limits),"Izberi izklop (off) ali vklop (on), nato POTRDI.");
+       break;
+      case 87:
+       id(parameter_entity)="switch.nlw_n_p23_noc_vkl";id(parameter_base)=id(parameter_state_87).state;id(parameter_numeric)=false;
+       lv_label_set_text(id(parameter_title),"N-P23-Noc-Vkl");
+       id(parameter_options).set_options({"off","on"});
+       lv_dropdown_set_selected(id(parameter_options).obj,id(parameter_base)=="on"?1:0);
+       lv_label_set_text(id(parameter_limits),"Izberi izklop (off) ali vklop (on), nato POTRDI.");
+       break;
+      case 88:
+       id(parameter_entity)="switch.nlw_n_p60_obnov_napaj";id(parameter_base)=id(parameter_state_88).state;id(parameter_numeric)=false;
+       lv_label_set_text(id(parameter_title),"N-P60-Obnov-Napaj");
+       id(parameter_options).set_options({"off","on"});
+       lv_dropdown_set_selected(id(parameter_options).obj,id(parameter_base)=="on"?1:0);
+       lv_label_set_text(id(parameter_limits),"Izberi izklop (off) ali vklop (on), nato POTRDI.");
+       break;
+      case 89:
+       id(parameter_entity)="switch.nlw_n_p89_dhw_tul";id(parameter_base)=id(parameter_state_89).state;id(parameter_numeric)=false;
+       lv_label_set_text(id(parameter_title),"N-P89-DHW-Tul");
+       id(parameter_options).set_options({"off","on"});
+       lv_dropdown_set_selected(id(parameter_options).obj,id(parameter_base)=="on"?1:0);
+       lv_label_set_text(id(parameter_limits),"Izberi izklop (off) ali vklop (on), nato POTRDI.");
+       break;
+      default: return;
+      }
+      if (id(parameter_base).empty() || id(parameter_base) == "unknown" || id(parameter_base) == "unavailable") return;
+      lv_textarea_set_text(id(parameter_number), id(parameter_base).c_str());
+      lv_label_set_text(id(parameter_result), "Sprememba se poslje sele s POTRDI.");
+      if (id(parameter_numeric)) {
+       lv_obj_clear_flag(id(parameter_number), LV_OBJ_FLAG_HIDDEN);
+       lv_obj_clear_flag(id(parameter_number_keyboard).obj, LV_OBJ_FLAG_HIDDEN);
+       lv_obj_add_flag(id(parameter_options).obj, LV_OBJ_FLAG_HIDDEN);
+      } else {
+       lv_obj_add_flag(id(parameter_number), LV_OBJ_FLAG_HIDDEN);
+       lv_obj_add_flag(id(parameter_number_keyboard).obj, LV_OBJ_FLAG_HIDDEN);
+       lv_obj_clear_flag(id(parameter_options).obj, LV_OBJ_FLAG_HIDDEN);
+      }
+      lv_obj_clear_flag(id(parameter_editor), LV_OBJ_FLAG_HIDDEN);
+  parameters:
+    index: int
+- id: unlock_parameters
+  mode: single
+  then:
+  - lambda: !lambda |-
+      if (id(parameter_pin_lock_until)!=0 && (int32_t)(id(parameter_pin_lock_until) - millis()) > 0) {
+       lv_label_set_text(id(parameter_pin_status), "Pocakaj 30 sekund."); return;
+      }
+      const std::string entered = lv_textarea_get_text(id(parameter_pin_input));
+      lv_textarea_set_text(id(parameter_pin_input), "");
+      if (entered != "${parameter_pin}") {
+       id(parameter_pin_attempts)++;
+       if (id(parameter_pin_attempts) >= 5) { id(parameter_pin_lock_until)=millis()+30000UL; id(parameter_pin_attempts)=0; }
+       lv_label_set_text(id(parameter_pin_status), "Napacen PIN"); return;
+      }
+      id(parameter_pin_attempts)=0;
+      id(parameters_unlocked)=true;
+      lv_obj_add_flag(id(parameter_pin_dialog), LV_OBJ_FLAG_HIDDEN);
+      id(open_parameter).execute(id(parameter_index));
+- id: save_parameter
+  mode: single
+  then:
+  - lambda: !lambda |-
+      if (!id(parameters_unlocked) || id(parameter_busy) || !id(panel_api).is_connected_with_state_subscription()) return;
+      if (id(parameter_numeric)) {
+       const char *t=lv_textarea_get_text(id(parameter_number)); char *end=nullptr;
+       const float v=strtof(t,&end);
+       if (end==t || *end!='\0' || !std::isfinite(v) || v<id(parameter_min) || v>id(parameter_max) || fabsf((v-id(parameter_min))/id(parameter_step)-roundf((v-id(parameter_min))/id(parameter_step)))>0.005f) {
+        lv_label_set_text(id(parameter_result), "Neveljavna vrednost, meja ali korak."); return;
+       }
+       id(parameter_send)=str_sprintf("%.6g", v);
+      } else {
+       char buf[160]; lv_dropdown_get_selected_str(id(parameter_options).obj,buf,sizeof(buf)); id(parameter_send)=buf;
+       if(id(parameter_entity).rfind("switch.",0)==0 && id(parameter_send)!="on" && id(parameter_send)!="off")return;
+      }
+      id(parameter_busy)=true;
+      lv_obj_add_state(id(parameter_save_button),LV_STATE_DISABLED);
+      lv_obj_add_state(id(parameter_cancel_button),LV_STATE_DISABLED);
+      lv_label_set_text(id(parameter_result), "Cakam potrditev iz HA ...");
   - if:
       condition:
         lambda: !lambda |-
-          return id(password_ok);
+          return id(parameter_busy);
       then:
+      - script.execute:
+          id: send_parameter
+          token: !lambda |-
+            return ++id(parameter_request_token);
+          numeric: !lambda |-
+            return id(parameter_numeric);
+          entity: !lambda |-
+            return id(parameter_entity);
+          value: !lambda |-
+            return id(parameter_send);
+      - wait_until:
+          condition:
+            lambda: !lambda |-
+              if (!id(parameter_busy) || !id(panel_api).is_connected_with_state_subscription()) return true;
+              std::string current;
+              switch(id(parameter_index)) {case 0: current = id(parameter_state_0).state; break;case 1: current = id(parameter_state_1).state; break;case 2: current = id(parameter_state_2).state; break;case 3: current = id(parameter_state_3).state; break;case 4: current = id(parameter_state_4).state; break;case 5: current = id(parameter_state_5).state; break;case 6: current = id(parameter_state_6).state; break;case 7: current = id(parameter_state_7).state; break;case 8: current = id(parameter_state_8).state; break;case 9: current = id(parameter_state_9).state; break;case 10: current = id(parameter_state_10).state; break;case 11: current = id(parameter_state_11).state; break;case 12: current = id(parameter_state_12).state; break;case 13: current = id(parameter_state_13).state; break;case 14: current = id(parameter_state_14).state; break;case 15: current = id(parameter_state_15).state; break;case 16: current = id(parameter_state_16).state; break;case 17: current = id(parameter_state_17).state; break;case 18: current = id(parameter_state_18).state; break;case 19: current = id(parameter_state_19).state; break;case 20: current = id(parameter_state_20).state; break;case 21: current = id(parameter_state_21).state; break;case 22: current = id(parameter_state_22).state; break;case 23: current = id(parameter_state_23).state; break;case 24: current = id(parameter_state_24).state; break;case 25: current = id(parameter_state_25).state; break;case 26: current = id(parameter_state_26).state; break;case 27: current = id(parameter_state_27).state; break;case 28: current = id(parameter_state_28).state; break;case 29: current = id(parameter_state_29).state; break;case 30: current = id(parameter_state_30).state; break;case 31: current = id(parameter_state_31).state; break;case 32: current = id(parameter_state_32).state; break;case 33: current = id(parameter_state_33).state; break;case 34: current = id(parameter_state_34).state; break;case 35: current = id(parameter_state_35).state; break;case 36: current = id(parameter_state_36).state; break;case 37: current = id(parameter_state_37).state; break;case 38: current = id(parameter_state_38).state; break;case 39: current = id(parameter_state_39).state; break;case 40: current = id(parameter_state_40).state; break;case 41: current = id(parameter_state_41).state; break;case 42: current = id(parameter_state_42).state; break;case 43: current = id(parameter_state_43).state; break;case 44: current = id(parameter_state_44).state; break;case 45: current = id(parameter_state_45).state; break;case 46: current = id(parameter_state_46).state; break;case 47: current = id(parameter_state_47).state; break;case 48: current = id(parameter_state_48).state; break;case 49: current = id(parameter_state_49).state; break;case 50: current = id(parameter_state_50).state; break;case 51: current = id(parameter_state_51).state; break;case 52: current = id(parameter_state_52).state; break;case 53: current = id(parameter_state_53).state; break;case 54: current = id(parameter_state_54).state; break;case 55: current = id(parameter_state_55).state; break;case 56: current = id(parameter_state_56).state; break;case 57: current = id(parameter_state_57).state; break;case 58: current = id(parameter_state_58).state; break;case 59: current = id(parameter_state_59).state; break;case 60: current = id(parameter_state_60).state; break;case 61: current = id(parameter_state_61).state; break;case 62: current = id(parameter_state_62).state; break;case 63: current = id(parameter_state_63).state; break;case 64: current = id(parameter_state_64).state; break;case 65: current = id(parameter_state_65).state; break;case 66: current = id(parameter_state_66).state; break;case 67: current = id(parameter_state_67).state; break;case 68: current = id(parameter_state_68).state; break;case 69: current = id(parameter_state_69).state; break;case 70: current = id(parameter_state_70).state; break;case 71: current = id(parameter_state_71).state; break;case 72: current = id(parameter_state_72).state; break;case 73: current = id(parameter_state_73).state; break;case 74: current = id(parameter_state_74).state; break;case 75: current = id(parameter_state_75).state; break;case 76: current = id(parameter_state_76).state; break;case 77: current = id(parameter_state_77).state; break;case 78: current = id(parameter_state_78).state; break;case 79: current = id(parameter_state_79).state; break;case 80: current = id(parameter_state_80).state; break;case 81: current = id(parameter_state_81).state; break;case 82: current = id(parameter_state_82).state; break;case 83: current = id(parameter_state_83).state; break;case 84: current=id(parameter_state_84).state; break;case 85: current=id(parameter_state_85).state; break;case 86: current=id(parameter_state_86).state; break;case 87: current=id(parameter_state_87).state; break;case 88: current=id(parameter_state_88).state; break;case 89: current=id(parameter_state_89).state; break;}
+              if (current.empty() || current == "unknown" || current == "unavailable") return false;
+              return id(parameter_numeric) ? ([&](){const char *start=current.c_str();char *end=nullptr;const float v=strtof(start,&end);return end!=start && *end=='\0' && std::isfinite(v) && fabsf(v-strtof(id(parameter_send).c_str(),nullptr))<0.001f;})() : current == id(parameter_send);
+          timeout: 10s
       - lambda: !lambda |-
-          lv_label_set_text(id(password_display), "____");
-      - lvgl.page.show: admin_page
+          if (id(parameter_busy)) {
+           std::string current;
+           switch(id(parameter_index)) {case 0: current = id(parameter_state_0).state; break;case 1: current = id(parameter_state_1).state; break;case 2: current = id(parameter_state_2).state; break;case 3: current = id(parameter_state_3).state; break;case 4: current = id(parameter_state_4).state; break;case 5: current = id(parameter_state_5).state; break;case 6: current = id(parameter_state_6).state; break;case 7: current = id(parameter_state_7).state; break;case 8: current = id(parameter_state_8).state; break;case 9: current = id(parameter_state_9).state; break;case 10: current = id(parameter_state_10).state; break;case 11: current = id(parameter_state_11).state; break;case 12: current = id(parameter_state_12).state; break;case 13: current = id(parameter_state_13).state; break;case 14: current = id(parameter_state_14).state; break;case 15: current = id(parameter_state_15).state; break;case 16: current = id(parameter_state_16).state; break;case 17: current = id(parameter_state_17).state; break;case 18: current = id(parameter_state_18).state; break;case 19: current = id(parameter_state_19).state; break;case 20: current = id(parameter_state_20).state; break;case 21: current = id(parameter_state_21).state; break;case 22: current = id(parameter_state_22).state; break;case 23: current = id(parameter_state_23).state; break;case 24: current = id(parameter_state_24).state; break;case 25: current = id(parameter_state_25).state; break;case 26: current = id(parameter_state_26).state; break;case 27: current = id(parameter_state_27).state; break;case 28: current = id(parameter_state_28).state; break;case 29: current = id(parameter_state_29).state; break;case 30: current = id(parameter_state_30).state; break;case 31: current = id(parameter_state_31).state; break;case 32: current = id(parameter_state_32).state; break;case 33: current = id(parameter_state_33).state; break;case 34: current = id(parameter_state_34).state; break;case 35: current = id(parameter_state_35).state; break;case 36: current = id(parameter_state_36).state; break;case 37: current = id(parameter_state_37).state; break;case 38: current = id(parameter_state_38).state; break;case 39: current = id(parameter_state_39).state; break;case 40: current = id(parameter_state_40).state; break;case 41: current = id(parameter_state_41).state; break;case 42: current = id(parameter_state_42).state; break;case 43: current = id(parameter_state_43).state; break;case 44: current = id(parameter_state_44).state; break;case 45: current = id(parameter_state_45).state; break;case 46: current = id(parameter_state_46).state; break;case 47: current = id(parameter_state_47).state; break;case 48: current = id(parameter_state_48).state; break;case 49: current = id(parameter_state_49).state; break;case 50: current = id(parameter_state_50).state; break;case 51: current = id(parameter_state_51).state; break;case 52: current = id(parameter_state_52).state; break;case 53: current = id(parameter_state_53).state; break;case 54: current = id(parameter_state_54).state; break;case 55: current = id(parameter_state_55).state; break;case 56: current = id(parameter_state_56).state; break;case 57: current = id(parameter_state_57).state; break;case 58: current = id(parameter_state_58).state; break;case 59: current = id(parameter_state_59).state; break;case 60: current = id(parameter_state_60).state; break;case 61: current = id(parameter_state_61).state; break;case 62: current = id(parameter_state_62).state; break;case 63: current = id(parameter_state_63).state; break;case 64: current = id(parameter_state_64).state; break;case 65: current = id(parameter_state_65).state; break;case 66: current = id(parameter_state_66).state; break;case 67: current = id(parameter_state_67).state; break;case 68: current = id(parameter_state_68).state; break;case 69: current = id(parameter_state_69).state; break;case 70: current = id(parameter_state_70).state; break;case 71: current = id(parameter_state_71).state; break;case 72: current = id(parameter_state_72).state; break;case 73: current = id(parameter_state_73).state; break;case 74: current = id(parameter_state_74).state; break;case 75: current = id(parameter_state_75).state; break;case 76: current = id(parameter_state_76).state; break;case 77: current = id(parameter_state_77).state; break;case 78: current = id(parameter_state_78).state; break;case 79: current = id(parameter_state_79).state; break;case 80: current = id(parameter_state_80).state; break;case 81: current = id(parameter_state_81).state; break;case 82: current = id(parameter_state_82).state; break;case 83: current = id(parameter_state_83).state; break;case 84: current=id(parameter_state_84).state; break;case 85: current=id(parameter_state_85).state; break;case 86: current=id(parameter_state_86).state; break;case 87: current=id(parameter_state_87).state; break;case 88: current=id(parameter_state_88).state; break;case 89: current=id(parameter_state_89).state; break;}
+           bool valid = id(panel_api).is_connected_with_state_subscription() && !current.empty() && current!="unknown" && current!="unavailable";
+           bool confirmed = valid && (id(parameter_numeric) ? ([&](){const char *start=current.c_str();char *end=nullptr;const float v=strtof(start,&end);return end!=start && *end=='\0' && std::isfinite(v) && fabsf(v-strtof(id(parameter_send).c_str(),nullptr))<0.001f;})() : current==id(parameter_send));
+           lv_label_set_text(id(parameter_result), confirmed ? "Potrjeno v HA." : "Ni potrditve. Preveri dejansko vrednost.");
+          }
+          id(parameter_busy)=false;
+          lv_obj_clear_state(id(parameter_save_button),LV_STATE_DISABLED);
+          lv_obj_clear_state(id(parameter_cancel_button),LV_STATE_DISABLED);
+- id: send_parameter
+  mode: single
+  parameters:
+    token: uint32_t
+    numeric: bool
+    entity: string
+    value: string
+  then:
+  - if:
+      condition:
+        lambda: !lambda |-
+          return numeric;
+      then:
+      - homeassistant.action:
+          action: number.set_value
+          data:
+            entity_id: !lambda |-
+              return entity;
+            value: !lambda |-
+              return value;
+          on_error:
+          - lambda: !lambda |-
+              if(token==id(parameter_request_token) && id(parameter_busy)) {id(parameter_busy)=false; lv_label_set_text(id(parameter_result), "Napaka pri posiljanju.");}
       else:
-      - delay: 1500ms
-      - lambda: !lambda |-
-          lv_label_set_text(id(password_display), "____");
+      - if:
+          condition:
+            lambda: !lambda |-
+              return entity.rfind("switch.",0)==0;
+          then:
+          - if:
+              condition:
+                lambda: !lambda |-
+                  return value=="on";
+              then:
+              - homeassistant.action:
+                  action: switch.turn_on
+                  data:
+                    entity_id: !lambda |-
+                      return entity;
+                  on_error:
+                  - lambda: !lambda |-
+                      if(token==id(parameter_request_token) && id(parameter_busy)) {id(parameter_busy)=false; lv_label_set_text(id(parameter_result), "Napaka pri posiljanju.");}
+              else:
+              - homeassistant.action:
+                  action: switch.turn_off
+                  data:
+                    entity_id: !lambda |-
+                      return entity;
+                  on_error:
+                  - lambda: !lambda |-
+                      if(token==id(parameter_request_token) && id(parameter_busy)) {id(parameter_busy)=false; lv_label_set_text(id(parameter_result), "Napaka pri posiljanju.");}
+          else:
+          - homeassistant.action:
+              action: select.select_option
+              data:
+                entity_id: !lambda |-
+                  return entity;
+                option: !lambda |-
+                  return value;
+              on_error:
+              - lambda: !lambda |-
+                  if(token==id(parameter_request_token) && id(parameter_busy)) {id(parameter_busy)=false; lv_label_set_text(id(parameter_result), "Napaka pri posiljanju.");}
 lvgl:
   id: panel_ui
   displays:
@@ -2409,62 +3612,6 @@ lvgl:
       on_click:
       - lvgl.widget.hide: confirm_power_off
       - script.execute: save_settings
-  - id: turbo_on_dialog
-    title:
-      text: TURBO - VKLOP
-      text_color: 15857145
-    body:
-      text: Vklopim TURBO?
-      text_color: 15857145
-    bg_color: 1976635
-    width: 460
-    close_button: true
-    buttons:
-    - id: turbo_on_dialog_cancel
-      text: OPUSTI
-      width: 160
-      height: 160
-      radius: 12
-      bg_color: 3359061
-      on_click:
-      - lvgl.widget.hide: turbo_on_dialog
-    - id: turbo_confirm_on
-      text: POTRDI
-      width: 130
-      height: 130
-      radius: 12
-      bg_color: 12094480
-      on_click:
-      - lvgl.widget.hide: turbo_on_dialog
-      - script.execute: apply_turbo
-  - id: turbo_off_dialog
-    title:
-      text: TURBO - IZKLOP
-      text_color: 15857145
-    body:
-      text: Izklopim TURBO?
-      text_color: 15857145
-    bg_color: 1976635
-    width: 460
-    close_button: true
-    buttons:
-    - id: turbo_off_dialog_cancel
-      text: OPUSTI
-      width: 160
-      height: 160
-      radius: 12
-      bg_color: 3359061
-      on_click:
-      - lvgl.widget.hide: turbo_off_dialog
-    - id: turbo_confirm_off
-      text: POTRDI
-      width: 130
-      height: 130
-      radius: 12
-      bg_color: 12094480
-      on_click:
-      - lvgl.widget.hide: turbo_off_dialog
-      - script.execute: apply_turbo
   - id: turbo_error_dialog
     title:
       text: TURBO - ni potrjeno
@@ -2866,6 +4013,8 @@ lvgl:
         animation: MOVE_RIGHT
         time: 200ms
     gesture_bubble: false
+    on_load:
+    - script.execute: lock_parameters
   - id: settings_page
     bg_color: 1054759
     pad_all: 0
@@ -3804,7 +4953,7 @@ lvgl:
         - label:
             text: OSNOVNO
             align: CENTER
-            text_font: montserrat_16            
+            text_font: montserrat_16
     - obj:
         x: 20
         y: 68
@@ -4022,6 +5171,21 @@ lvgl:
             width: 346
             height: 31
             long_mode: WRAP
+    - button:
+        id: open_parameters_button
+        x: 20
+        y: 390
+        width: 760
+        height: 66
+        pad_all: 0
+        radius: 0
+        on_click:
+        - lvgl.page.show: parameter_page
+        widgets:
+        - label:
+            text: NASTAVITVENI PARAMETRI
+            align: CENTER
+        bg_color: 1920624
     on_swipe_left:
     - lambda: !lambda |-
         lv_indev_wait_release(lv_indev_active());
@@ -4642,302 +5806,6 @@ lvgl:
         animation: MOVE_RIGHT
         time: 200ms
   - id: clock_page
-  - id: admin_login_page
-    bg_color: 1054759
-    pad_all: 0
-    scrollable: false
-    on_load:
-    - lambda: !lambda |-
-        id(password_buffer).clear();
-        id(password_ok) = false;
-        lv_label_set_text(id(password_display), "____");
-    widgets:
-    - label:
-        text: GESLO
-        text_font: montserrat_24
-        x: 20
-        y: 17
-    - button:
-        id: admin_login_back
-        x: 644
-        y: 10
-        width: 136
-        height: 46
-        on_click:
-        - lvgl.page.show: diagnostic_page
-        widgets:
-        - label:
-            text: < NAZAJ
-            align: CENTER
-            text_font: montserrat_18
-    - label:
-        id: password_display
-        text: '____'
-        x: 230
-        y: 80
-        width: 340
-        height: 60
-        text_font: montserrat_36
-        text_align: CENTER
-        bg_color: 1976635
-        pad_all: 0
-        radius: 10
-    - button:
-        x: 230
-        y: 170
-        width: 100
-        height: 60
-        on_click:
-        - script.execute:
-            id: password_append
-            digit: 1
-        widgets:
-        - label:
-            text: "1"
-            align: CENTER
-            text_font: montserrat_32
-    - button:
-        x: 350
-        y: 170
-        width: 100
-        height: 60
-        on_click:
-        - script.execute:
-            id: password_append
-            digit: 2
-        widgets:
-        - label:
-            text: "2"
-            align: CENTER
-            text_font: montserrat_32
-    - button:
-        x: 470
-        y: 170
-        width: 100
-        height: 60
-        on_click:
-        - script.execute:
-            id: password_append
-            digit: 3
-        widgets:
-        - label:
-            text: "3"
-            align: CENTER
-            text_font: montserrat_32
-    - button:
-        x: 230
-        y: 240
-        width: 100
-        height: 60
-        on_click:
-        - script.execute:
-            id: password_append
-            digit: 4
-        widgets:
-        - label:
-            text: "4"
-            align: CENTER
-            text_font: montserrat_32
-    - button:
-        x: 350
-        y: 240
-        width: 100
-        height: 60
-        on_click:
-        - script.execute:
-            id: password_append
-            digit: 5
-        widgets:
-        - label:
-            text: "5"
-            align: CENTER
-            text_font: montserrat_32
-    - button:
-        x: 470
-        y: 240
-        width: 100
-        height: 60
-        on_click:
-        - script.execute:
-            id: password_append
-            digit: 6
-        widgets:
-        - label:
-            text: "6"
-            align: CENTER
-            text_font: montserrat_32
-    - button:
-        x: 230
-        y: 310
-        width: 100
-        height: 60
-        on_click:
-        - script.execute:
-            id: password_append
-            digit: 7
-        widgets:
-        - label:
-            text: "7"
-            align: CENTER
-            text_font: montserrat_32
-    - button:
-        x: 350
-        y: 310
-        width: 100
-        height: 60
-        on_click:
-        - script.execute:
-            id: password_append
-            digit: 8
-        widgets:
-        - label:
-            text: "8"
-            align: CENTER
-            text_font: montserrat_32
-    - button:
-        x: 470
-        y: 310
-        width: 100
-        height: 60
-        on_click:
-        - script.execute:
-            id: password_append
-            digit: 9
-        widgets:
-        - label:
-            text: "9"
-            align: CENTER
-            text_font: montserrat_32
-    - button:
-        x: 230
-        y: 380
-        width: 100
-        height: 60
-        bg_color: 10033947
-        on_click:
-        - script.execute: password_clear
-        widgets:
-        - label:
-            text: "CLR"
-            align: CENTER
-            text_font: montserrat_20
-    - button:
-        x: 350
-        y: 380
-        width: 100
-        height: 60
-        on_click:
-        - script.execute:
-            id: password_append
-            digit: 0
-        widgets:
-        - label:
-            text: "0"
-            align: CENTER
-            text_font: montserrat_32
-    - button:
-        x: 470
-        y: 380
-        width: 100
-        height: 60
-        bg_color: 1467700
-        on_click:
-        - script.execute: password_verify
-        widgets:
-        - label:
-            text: "OK"
-            align: CENTER
-            text_font: montserrat_20
-  - id: admin_page
-    bg_color: 1054759
-    pad_all: 0
-    scrollable: false
-    widgets:
-    - label:
-        text: ADMIN NASTAVITVE
-        text_font: montserrat_24
-        x: 20
-        y: 17
-    - button:
-        x: 644
-        y: 10
-        width: 136
-        height: 46
-        on_click:
-        - lambda: !lambda |-
-            id(password_ok) = false;
-        - lvgl.page.show: diagnostic_page
-        widgets:
-        - label:
-            text: < NAZAJ
-            align: CENTER
-            text_font: montserrat_18
-    - label:
-        text: 'Geslo sprejeto.'
-        x: 20
-        y: 60
-        text_font: montserrat_14
-        text_color: 9741240
-    - obj:
-        x: 20
-        y: 90
-        width: 760
-        height: 130
-        bg_color: 1976635
-        border_width: 0
-        pad_all: 0
-        radius: 12
-        widgets:
-        - label:
-            text: Nacin obratovanja crpalk
-            x: 14
-            y: 10
-            text_font: montserrat_16
-        - label:
-            id: admin_pump_mode_label
-            text: '--'
-            x: 14
-            y: 40
-            width: 400
-            height: 40
-            text_font: montserrat_24
-        - button:
-            x: 440
-            y: 45
-            width: 140
-            height: 50
-            radius: 8
-            bg_color: 3359061
-            on_click:
-            - homeassistant.action:
-                action: select.select_previous
-                data:
-                  entity_id: ${pump_mode_entity}
-            widgets:
-            - label: { text: '< PREJ', align: CENTER, text_font: montserrat_16 }
-        - button:
-            x: 590
-            y: 45
-            width: 140
-            height: 50
-            radius: 8
-            bg_color: 3359061
-            on_click:
-            - homeassistant.action:
-                action: select.select_next
-                data:
-                  entity_id: ${pump_mode_entity}
-            widgets:
-            - label: { text: 'NASL >', align: CENTER, text_font: montserrat_16 }
-    - label:
-        text: 'Dodatni parametri: dopolni entitete v substitutions in tukaj dodaj vrstice.'
-        x: 20
-        y: 240
-        width: 760
-        height: 40
-        text_font: montserrat_14
-        text_color: 9741240
-        long_mode: WRAP
     bg_color: 0
     pad_all: 0
     scrollable: false
@@ -4976,7 +5844,2821 @@ lvgl:
             height: 52
             text_align: CENTER
             clickable: false
+  - id: parameter_page
+    bg_color: 1054759
+    pad_all: 0
+    scrollable: false
+    widgets:
+    - label:
+        text: NASTAVITVENI PARAMETRI
+        x: 20
+        y: 16
+        text_font: montserrat_20
+    - label:
+        text: ZAKLENJENO
+        x: 390
+        y: 20
+        text_font: montserrat_16
+        id: parameter_lock_label
+    - button:
+        id: parameter_back
+        x: 640
+        y: 8
+        width: 140
+        height: 48
+        pad_all: 0
+        radius: 0
+        on_click:
+        - script.execute: lock_parameters
+        - lvgl.page.show: diagnostic_page
+        widgets:
+        - label:
+            text: NAZAJ
+            align: CENTER
+    - obj:
+        x: 20
+        y: 70
+        width: 760
+        height: 390
+        pad_all: 0
+        border_width: 0
+        radius: 0
+        bg_color: 1054759
+        scrollable: true
+        scroll_dir: VER
+        widgets:
+        - button:
+            id: parameter_row_0
+            x: 0
+            y: 0
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 0
+            widgets:
+            - label:
+                text: N-CT-DHW
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_0
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_1
+            x: 0
+            y: 66
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 1
+            widgets:
+            - label:
+                text: N-CT-Hl
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_1
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_2
+            x: 0
+            y: 132
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 2
+            widgets:
+            - label:
+                text: N-CT-Ogr
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_2
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_3
+            x: 0
+            y: 198
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 3
+            widgets:
+            - label:
+                text: N-CT-Pro
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_3
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_4
+            x: 0
+            y: 264
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 4
+            widgets:
+            - label:
+                text: N-P06-Hys-AC
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_4
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_5
+            x: 0
+            y: 330
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 5
+            widgets:
+            - label:
+                text: N-P07-Hys-DHW
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_5
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_6
+            x: 0
+            y: 396
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 6
+            widgets:
+            - label:
+                text: N-P09-F-DHW-Max
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_6
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_7
+            x: 0
+            y: 462
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 7
+            widgets:
+            - label:
+                text: N-P10-Ster-Int
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_7
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_8
+            x: 0
+            y: 528
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 8
+            widgets:
+            - label:
+                text: N-P11-Ster-Ura-Zac
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_8
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_9
+            x: 0
+            y: 594
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 9
+            widgets:
+            - label:
+                text: N-P12-Ster-Cas
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_9
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_10
+            x: 0
+            y: 660
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 10
+            widgets:
+            - label:
+                text: N-P13-Ster-T
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_10
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_11
+            x: 0
+            y: 726
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 11
+            widgets:
+            - label:
+                text: N-P14-Ster-Vkl-Roc
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_11
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_12
+            x: 0
+            y: 792
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 12
+            widgets:
+            - label:
+                text: N-P16-VP-DHW-Rez
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_12
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_13
+            x: 0
+            y: 858
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 13
+            widgets:
+            - label:
+                text: N-P17-DT-VP-DHW-Vkl
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_13
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_14
+            x: 0
+            y: 924
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 14
+            widgets:
+            - label:
+                text: N-P18-CT-AU-Ogr-Max
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_14
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_15
+            x: 0
+            y: 990
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 15
+            widgets:
+            - label:
+                text: N-P19-CT-AU-Ogr-Odm
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_15
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_16
+            x: 0
+            y: 1056
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 16
+            widgets:
+            - label:
+                text: N-P21-Noc-Ura-Zac
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_16
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_17
+            x: 0
+            y: 1122
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 17
+            widgets:
+            - label:
+                text: N-P22-Noc-Ura-Kon
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_17
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_18
+            x: 0
+            y: 1188
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 18
+            widgets:
+            - label:
+                text: N-P24-VP-Rez
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_18
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_19
+            x: 0
+            y: 1254
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 19
+            widgets:
+            - label:
+                text: N-P25-VP-Protizmrz-Cas
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_19
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_20
+            x: 0
+            y: 1320
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 20
+            widgets:
+            - label:
+                text: N-P26-DT-VP-Reg
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_20
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_21
+            x: 0
+            y: 1386
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 21
+            widgets:
+            - label:
+                text: N-P27-Hit-VP-PWM-Min
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_21
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_22
+            x: 0
+            y: 1452
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 22
+            widgets:
+            - label:
+                text: N-P28-T-Gr-AC-Zun-Vkl
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_22
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_23
+            x: 0
+            y: 1518
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 23
+            widgets:
+            - label:
+                text: N-P29-T-Gr-DHW-Zun-Vkl
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_23
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_24
+            x: 0
+            y: 1584
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 24
+            widgets:
+            - label:
+                text: N-P30-DT-Gr-Izkl-Odm
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_24
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_25
+            x: 0
+            y: 1650
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 25
+            widgets:
+            - label:
+                text: N-P31-E2-Funk
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_25
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_26
+            x: 0
+            y: 1716
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 26
+            widgets:
+            - label:
+                text: N-P32-T-Vir2-Vkl
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_26
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_27
+            x: 0
+            y: 1782
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 27
+            widgets:
+            - label:
+                text: N-P33-T-AC-Protizmrz
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_27
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_28
+            x: 0
+            y: 1848
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 28
+            widgets:
+            - label:
+                text: N-P34-Odt-Rez
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_28
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_29
+            x: 0
+            y: 1914
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 29
+            widgets:
+            - label:
+                text: N-P35-T-Odt-Vkl
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_29
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_30
+            x: 0
+            y: 1980
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 30
+            widgets:
+            - label:
+                text: N-P36-Odt-Int-Mnoz
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_30
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_31
+            x: 0
+            y: 2046
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 31
+            widgets:
+            - label:
+                text: N-P37-Odt-Int-Prvi
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_31
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_32
+            x: 0
+            y: 2112
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 32
+            widgets:
+            - label:
+                text: N-P38-F-Komp-Odt
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_32
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_33
+            x: 0
+            y: 2178
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 33
+            widgets:
+            - label:
+                text: N-P39-T-Odt-Izkl
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_33
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_34
+            x: 0
+            y: 2244
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 34
+            widgets:
+            - label:
+                text: N-P40-Odt-Cas-Max
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_34
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_35
+            x: 0
+            y: 2310
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 35
+            widgets:
+            - label:
+                text: N-P41-DT-Odt-Rez2
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_35
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_36
+            x: 0
+            y: 2376
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 36
+            widgets:
+            - label:
+                text: N-P42-DP-Odt-Rez2
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_36
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_37
+            x: 0
+            y: 2442
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 37
+            widgets:
+            - label:
+                text: N-P43-RPM-Vent-EC-Max
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_37
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_38
+            x: 0
+            y: 2508
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 38
+            widgets:
+            - label:
+                text: N-P44-DT-Vent-Ogr-Reg
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_38
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_39
+            x: 0
+            y: 2574
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 39
+            widgets:
+            - label:
+                text: N-P45-DT-Vent-Hl-Reg
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_39
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_40
+            x: 0
+            y: 2640
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 40
+            widgets:
+            - label:
+                text: N-P46-Vent-EC-Rez
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_40
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_41
+            x: 0
+            y: 2706
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 41
+            widgets:
+            - label:
+                text: N-P47-RPM-Vent-EC-Roc
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_41
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_42
+            x: 0
+            y: 2772
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 42
+            widgets:
+            - label:
+                text: N-P48-Komp-Model
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_42
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_43
+            x: 0
+            y: 2838
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 43
+            widgets:
+            - label:
+                text: N-P49-F-Rez
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_43
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_44
+            x: 0
+            y: 2904
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 44
+            widgets:
+            - label:
+                text: N-P50-F-Komp-Test
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_44
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_45
+            x: 0
+            y: 2970
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 45
+            widgets:
+            - label:
+                text: N-P51-I-Komp-Omej
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_45
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_46
+            x: 0
+            y: 3036
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 46
+            widgets:
+            - label:
+                text: N-P52-I-Komp-Zniz
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_46
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_47
+            x: 0
+            y: 3102
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 47
+            widgets:
+            - label:
+                text: N-P53-I-Komp-Izkl
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_47
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_48
+            x: 0
+            y: 3168
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 48
+            widgets:
+            - label:
+                text: N-P54-F-Komp-Max
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_48
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_49
+            x: 0
+            y: 3234
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 49
+            widgets:
+            - label:
+                text: N-P55-F-Komp-Min
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_49
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_50
+            x: 0
+            y: 3300
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 50
+            widgets:
+            - label:
+                text: N-P56-FS-AC-Tip
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_50
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_51
+            x: 0
+            y: 3366
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 51
+            widgets:
+            - label:
+                text: N-P57-Q-AC-Min
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_51
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_52
+            x: 0
+            y: 3432
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 52
+            widgets:
+            - label:
+                text: N-P58-AC-Funk
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_52
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_53
+            x: 0
+            y: 3498
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 53
+            widgets:
+            - label:
+                text: N-P59-Vir-Zrak-Voda
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_53
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_54
+            x: 0
+            y: 3564
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 54
+            widgets:
+            - label:
+                text: N-P61-Glav-Rez
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_54
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_55
+            x: 0
+            y: 3630
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 55
+            widgets:
+            - label:
+                text: N-P62-Odpr-Glav-Ogr-Zac
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_55
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_56
+            x: 0
+            y: 3696
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 56
+            widgets:
+            - label:
+                text: N-P63-Odpr-Glav-Hl-Zac
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_56
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_57
+            x: 0
+            y: 3762
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 57
+            widgets:
+            - label:
+                text: N-P64-Preg-Glav-Ogr
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_57
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_58
+            x: 0
+            y: 3828
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 58
+            widgets:
+            - label:
+                text: N-P65-Preg-Glav-Hl
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_58
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_59
+            x: 0
+            y: 3894
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 59
+            widgets:
+            - label:
+                text: N-P66-EVI-Rez
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_59
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_60
+            x: 0
+            y: 3960
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 60
+            widgets:
+            - label:
+                text: N-P67-Odpr-EVI-Zac
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_60
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_61
+            x: 0
+            y: 4026
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 61
+            widgets:
+            - label:
+                text: N-P68-T-Plin-Komp-Izh-EVI-Ogr-Odp
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_61
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_62
+            x: 0
+            y: 4092
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 62
+            widgets:
+            - label:
+                text: N-P69-T-Plin-Komp-Izh-EVI-Hl-Odp
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_62
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_63
+            x: 0
+            y: 4158
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 63
+            widgets:
+            - label:
+                text: N-P70-Hys-Plin-Komp-Izh-EVI-Zap
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_63
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_64
+            x: 0
+            y: 4224
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 64
+            widgets:
+            - label:
+                text: N-P71-Hys-Zun-EVI-Zap
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_64
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_65
+            x: 0
+            y: 4290
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 65
+            widgets:
+            - label:
+                text: N-P72-T-Zun-EVI-Ogr-Odp
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_65
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_66
+            x: 0
+            y: 4356
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 66
+            widgets:
+            - label:
+                text: N-P73-T-Zun-EVI-Hl-Odp
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_66
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_67
+            x: 0
+            y: 4422
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 67
+            widgets:
+            - label:
+                text: N-P74-P-PS-Tip
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_67
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_68
+            x: 0
+            y: 4488
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 68
+            widgets:
+            - label:
+                text: N-P75-P-Hlad-AC-Omej
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_68
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_69
+            x: 0
+            y: 4554
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 69
+            widgets:
+            - label:
+                text: N-P76-P-Hlad-AC-Sprost
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_69
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_70
+            x: 0
+            y: 4620
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 70
+            widgets:
+            - label:
+                text: N-P77-P-Hlad-DHW-Omej
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_70
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_71
+            x: 0
+            y: 4686
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 71
+            widgets:
+            - label:
+                text: N-P78-P-Hlad-DHW-Sprost
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_71
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_72
+            x: 0
+            y: 4752
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 72
+            widgets:
+            - label:
+                text: N-P79-P-Hlad-Visok-Zasc
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_72
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_73
+            x: 0
+            y: 4818
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 73
+            widgets:
+            - label:
+                text: N-P80-P-Hlad-Nizek-Zasc
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_73
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_74
+            x: 0
+            y: 4884
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 74
+            widgets:
+            - label:
+                text: N-P81-Hys-P-Hlad-Visok
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_74
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_75
+            x: 0
+            y: 4950
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 75
+            widgets:
+            - label:
+                text: N-P82-Hys-P-Hlad-Nizek
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_75
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_76
+            x: 0
+            y: 5016
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 76
+            widgets:
+            - label:
+                text: N-P83-Gr-Rez
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_76
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_77
+            x: 0
+            y: 5082
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 77
+            widgets:
+            - label:
+                text: N-P84-Poroc-Int
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_77
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_78
+            x: 0
+            y: 5148
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 78
+            widgets:
+            - label:
+                text: N-P85-Rst-Tov
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_78
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_79
+            x: 0
+            y: 5214
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 79
+            widgets:
+            - label:
+                text: N-P86-Geslo-Upor
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_79
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_80
+            x: 0
+            y: 5280
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 80
+            widgets:
+            - label:
+                text: N-P87-Geslo-Admin
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_80
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_81
+            x: 0
+            y: 5346
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 81
+            widgets:
+            - label:
+                text: N-P88-T-Gr-Sasija-Zun-Vkl
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_81
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_82
+            x: 0
+            y: 5412
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 82
+            widgets:
+            - label:
+                text: N-P90-T-GEO-Protizmrz
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_82
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_83
+            x: 0
+            y: 5478
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 83
+            widgets:
+            - label:
+                text: N-P91-AU-Naklon
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_83
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_84
+            x: 0
+            y: 5712
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 84
+            widgets:
+            - label:
+                text: N-P08-AU-DHW-Vkl
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_84
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_85
+            x: 0
+            y: 5780
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 85
+            widgets:
+            - label:
+                text: N-P15-DHW-Vkl
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_85
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_86
+            x: 0
+            y: 5848
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 86
+            widgets:
+            - label:
+                text: N-P20-AU-Ogr-Vkl
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_86
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_87
+            x: 0
+            y: 5916
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 87
+            widgets:
+            - label:
+                text: N-P23-Noc-Vkl
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_87
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_88
+            x: 0
+            y: 5984
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 88
+            widgets:
+            - label:
+                text: N-P60-Obnov-Napaj
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_88
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
+        - button:
+            id: parameter_row_89
+            x: 0
+            y: 6052
+            width: 740
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute:
+                id: open_parameter
+                index: 89
+            widgets:
+            - label:
+                text: N-P89-DHW-Tul
+                x: 12
+                y: 5
+                text_font: montserrat_16
+                width: 710
+            - label:
+                text: --
+                x: 12
+                y: 29
+                text_font: montserrat_18
+                id: parameter_value_89
+                text_color: 8246268
+                width: 710
+            bg_color: 1976635
   resume_on_input: false
+  top_layer:
+    widgets:
+    - obj:
+        id: turbo_on_dialog
+        x: 0
+        y: 0
+        width: 800
+        height: 480
+        hidden: true
+        bg_color: 1054759
+        bg_opa: 90%
+        border_width: 0
+        radius: 0
+        pad_all: 0
+        scrollable: false
+        widgets:
+        - button:
+            id: turbo_on_dialog_cancel
+            x: 150
+            y: 110
+            width: 260
+            height: 260
+            pad_all: 0
+            radius: 0
+            on_click:
+            - lvgl.widget.hide: turbo_on_dialog
+            widgets:
+            - label:
+                text: OPUSTI
+                align: CENTER
+        - button:
+            id: turbo_confirm_on
+            x: 450
+            y: 140
+            width: 200
+            height: 200
+            pad_all: 0
+            radius: 0
+            on_click:
+            - lvgl.widget.hide: turbo_on_dialog
+            - script.execute: apply_turbo
+            widgets:
+            - label:
+                text: POTRDI
+                align: CENTER
+            bg_color: 12094736
+        clickable: true
+    - obj:
+        id: turbo_off_dialog
+        x: 0
+        y: 0
+        width: 800
+        height: 480
+        hidden: true
+        bg_color: 1054759
+        bg_opa: 90%
+        border_width: 0
+        radius: 0
+        pad_all: 0
+        scrollable: false
+        widgets:
+        - button:
+            id: turbo_off_dialog_cancel
+            x: 150
+            y: 110
+            width: 260
+            height: 260
+            pad_all: 0
+            radius: 0
+            on_click:
+            - lvgl.widget.hide: turbo_off_dialog
+            widgets:
+            - label:
+                text: OPUSTI
+                align: CENTER
+        - button:
+            id: turbo_confirm_off
+            x: 450
+            y: 140
+            width: 200
+            height: 200
+            pad_all: 0
+            radius: 0
+            on_click:
+            - lvgl.widget.hide: turbo_off_dialog
+            - script.execute: apply_turbo
+            widgets:
+            - label:
+                text: POTRDI
+                align: CENTER
+            bg_color: 12094736
+        clickable: true
+    - obj:
+        id: parameter_pin_dialog
+        x: 0
+        y: 0
+        width: 800
+        height: 480
+        hidden: true
+        bg_color: 1054759
+        border_width: 0
+        pad_all: 0
+        radius: 0
+        scrollable: false
+        widgets:
+        - label:
+            text: Za spremembe vnesi PIN
+            x: 20
+            y: 15
+            text_font: montserrat_20
+            id: parameter_pin_status
+            width: 760
+        - textarea:
+            id: parameter_pin_input
+            x: 20
+            y: 60
+            width: 420
+            height: 58
+            one_line: true
+            password_mode: true
+            accepted_chars: 0123456789
+            max_length: 12
+        - button:
+            id: parameter_pin_cancel
+            x: 470
+            y: 60
+            width: 150
+            height: 58
+            pad_all: 0
+            radius: 0
+            on_click:
+            - lvgl.widget.hide: parameter_pin_dialog
+            widgets:
+            - label:
+                text: OPUSTI
+                align: CENTER
+        - button:
+            id: parameter_unlock
+            x: 630
+            y: 60
+            width: 150
+            height: 58
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute: unlock_parameters
+            widgets:
+            - label:
+                text: ODKLENI
+                align: CENTER
+            bg_color: 1338435
+        - keyboard:
+            id: parameter_pin_keyboard
+            textarea: parameter_pin_input
+            mode: NUMBER
+            x: 20
+            y: 150
+            width: 760
+            height: 310
+            on_ready:
+            - script.execute: unlock_parameters
+        clickable: true
+    - obj:
+        id: parameter_editor
+        x: 0
+        y: 0
+        width: 800
+        height: 480
+        hidden: true
+        bg_color: 1054759
+        border_width: 0
+        pad_all: 0
+        radius: 0
+        scrollable: false
+        widgets:
+        - label:
+            text: Parameter
+            x: 20
+            y: 12
+            text_font: montserrat_20
+            id: parameter_title
+            width: 760
+        - label:
+            text: Meje
+            x: 20
+            y: 44
+            text_font: montserrat_16
+            id: parameter_limits
+            width: 760
+        - textarea:
+            id: parameter_number
+            x: 20
+            y: 75
+            width: 400
+            height: 55
+            one_line: true
+            accepted_chars: 0123456789.-
+            max_length: 12
+        - dropdown:
+            id: parameter_options
+            x: 20
+            y: 75
+            width: 400
+            height: 55
+            options:
+            - --
+        - button:
+            id: parameter_cancel_button
+            x: 440
+            y: 75
+            width: 180
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - lvgl.widget.hide: parameter_editor
+            widgets:
+            - label:
+                text: OPUSTI
+                align: CENTER
+        - button:
+            id: parameter_save_button
+            x: 640
+            y: 75
+            width: 140
+            height: 60
+            pad_all: 0
+            radius: 0
+            on_click:
+            - script.execute: save_parameter
+            widgets:
+            - label:
+                text: POTRDI
+                align: CENTER
+            bg_color: 1338435
+        - label:
+            text: ''
+            x: 20
+            y: 145
+            text_font: montserrat_16
+            id: parameter_result
+            width: 760
+        - keyboard:
+            id: parameter_number_keyboard
+            textarea: parameter_number
+            mode: NUMBER
+            x: 20
+            y: 185
+            width: 760
+            height: 275
+        clickable: true
 interval:
 - interval: 1s
   then:
@@ -4985,8 +8667,7 @@ interval:
   - if:
       condition:
         lambda: !lambda |-
-          return id(screen_mode) == 0 && !(id(save_busy) || id(turbo_busy)) &&
-                 (millis() - id(last_user_activity) >= 30000UL);
+          return id(screen_mode) == 0 && !id(panel_touch_down) && millis() - id(last_user_activity) >= ${home_after_ms}UL && !(id(save_busy) || id(turbo_busy) || id(parameter_busy));
       then:
       - lvgl.widget.hide: *id001
       - if:
@@ -4995,7 +8676,6 @@ interval:
               lvgl.page.is_showing: home_page
           then:
           - script.execute: exit_settings
-
 - interval: 30s
   then:
   - script.execute: sample_temperature_chart
