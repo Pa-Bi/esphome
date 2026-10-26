@@ -303,6 +303,7 @@ switch:
 - platform: template
   id: w_rez_ogr
   name: W-Rez-Gretje
+  icon: mdi:heat-wave
   restore_mode: DISABLED
   lambda: |-
     if (!id(n_vkl).has_state() || !id(n_rez_nast).has_state()) return {};
@@ -321,6 +322,7 @@ switch:
 - platform: template
   id: w_rez_dhw
   name: W-Rez-DHW
+  icon: mdi:hot-tub
   restore_mode: DISABLED
   lambda: |-
     if (!id(n_vkl).has_state() || !id(n_rez_nast).has_state()) return {};
@@ -339,6 +341,7 @@ switch:
 - platform: template
   id: w_rez_hl
   name: W-Rez-Hlajenje
+  icon: mdi:snowflake-variant
   restore_mode: DISABLED
   lambda: |-
     if (!id(n_vkl).has_state() || !id(n_rez_nast).has_state()) return {};
