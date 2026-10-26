@@ -1,7 +1,6 @@
-# 26.10.2026: zaobljena polja, velike ikone iz HA in tabela parametrov P02-P91.
-# Dvoklik na uri odpre osnovni zaslon; dolg pritisk se vedno odpre nastavitve.
-# OG/DHW/HL/Max na osnovnem zaslonu ostanejo indikacijski; SAVE levo 1/3, EXIT desno 2/3.
-# Glavni vklop ostaja interni; PIN 2580 in obe tipkovnici TOP_LEFT sta ohranjena.
+# 26.10.2026: ozji stolpec Tr._Vr., sirsi opis in oranzno rdece ikone.
+# Dolga besedila: 2 s na zacetku, pomik levo, 1.2 s na koncu, skok nazaj.
+# Dvoklik odpre osnovni zaslon, dolg pritisk nastavitve; PIN in SAVE/EXIT sta ohranjena.
 substitutions:
   hpout_entity: sensor.nlw_n_t_ac_izh
   dhw_entity: sensor.nlw_n_t_dhw
@@ -1201,15 +1200,6 @@ script:
       colour(id(home_dhw),id(home_dhw_title),id(home_dhw_name),state_known(id(dhw_mode_state).state),id(dhw_mode_state).state=="on",false);disabled(id(home_dhw),id(save_busy));
       colour(id(home_hl),id(home_hl_title),id(home_hl_name),state_known(id(hlajenje_state).state),id(hlajenje_state).state=="on",false);disabled(id(home_hl),id(save_busy));
       colour(id(home_max),id(home_max_title),id(home_max_name),state_known(id(turbo_state).state),id(turbo_state).state=="on",false);disabled(id(home_max),id(save_busy));
-      lv_obj_set_style_text_color(id(home_og_background_icon), lv_color_hex((state_known(id(gretje_state).state)) && (id(gretje_state).state=="on") ? 0x1F2937 : (state_known(id(gretje_state).state)) ? 0xCBD5E1 : 0x64748B), LV_PART_MAIN);
-      lv_obj_set_style_text_color(id(home_dhw_background_icon), lv_color_hex((state_known(id(dhw_mode_state).state)) && (id(dhw_mode_state).state=="on") ? 0x1F2937 : (state_known(id(dhw_mode_state).state)) ? 0xCBD5E1 : 0x64748B), LV_PART_MAIN);
-      lv_obj_set_style_text_color(id(home_hl_background_icon), lv_color_hex((state_known(id(hlajenje_state).state)) && (id(hlajenje_state).state=="on") ? 0x1F2937 : (state_known(id(hlajenje_state).state)) ? 0xCBD5E1 : 0x64748B), LV_PART_MAIN);
-      lv_obj_set_style_text_color(id(home_max_background_icon), lv_color_hex((state_known(id(turbo_state).state)) && (id(turbo_state).state=="on") ? 0x1F2937 : (state_known(id(turbo_state).state)) ? 0xCBD5E1 : 0x64748B), LV_PART_MAIN);
-      lv_obj_set_style_text_color(id(gretje_button_background_icon), lv_color_hex((state_known(id(gretje_state).state) && id(known_gretje)) && (id(draft_gretje)) ? 0x1F2937 : (state_known(id(gretje_state).state) && id(known_gretje)) ? 0xCBD5E1 : 0x64748B), LV_PART_MAIN);
-      lv_obj_set_style_text_color(id(dhw_mode_button_background_icon), lv_color_hex((state_known(id(dhw_mode_state).state) && id(known_dhw_mode)) && (id(draft_dhw_mode)) ? 0x1F2937 : (state_known(id(dhw_mode_state).state) && id(known_dhw_mode)) ? 0xCBD5E1 : 0x64748B), LV_PART_MAIN);
-      lv_obj_set_style_text_color(id(hlajenje_button_background_icon), lv_color_hex((state_known(id(hlajenje_state).state) && id(known_hlajenje)) && (id(draft_hlajenje)) ? 0x1F2937 : (state_known(id(hlajenje_state).state) && id(known_hlajenje)) ? 0xCBD5E1 : 0x64748B), LV_PART_MAIN);
-      lv_obj_set_style_text_color(id(max_button_background_icon), lv_color_hex((state_known(id(turbo_state).state) && id(known_max)) && (id(draft_max)) ? 0x1F2937 : (state_known(id(turbo_state).state) && id(known_max)) ? 0xCBD5E1 : 0x64748B), LV_PART_MAIN);
-      lv_obj_set_style_text_color(id(nocno_button_background_icon), lv_color_hex((state_known(id(nocno_state).state) && id(known_nocno)) && (id(draft_nocno)) ? 0x1F2937 : (state_known(id(nocno_state).state) && id(known_nocno)) ? 0xCBD5E1 : 0x64748B), LV_PART_MAIN);
       text(id(settings_mode_label),known(id(current_mode).state)?"Delovanje: "+id(current_mode).state:"Ni podatka o delovanju");
       colour(id(dhw_mode_button),id(dhw_mode_title),id(dhw_mode_name),state_known(id(dhw_mode_state).state) && id(known_dhw_mode),id(draft_dhw_mode),id(dirty_dhw_mode));disabled(id(dhw_mode_button),!ha || !id(settings_active) || id(save_busy) || !id(known_dhw_mode) || (id(turbo_state).state=="on" || id(max_status).state=="Branje zacetnega stanja" || id(max_status).state=="Obnavljanje nastavitev"));
       colour(id(gretje_button),id(gretje_title),id(gretje_name),state_known(id(gretje_state).state) && id(known_gretje),id(draft_gretje),id(dirty_gretje));disabled(id(gretje_button),!ha || !id(settings_active) || id(save_busy) || !id(known_gretje) || (id(turbo_state).state=="on" || id(max_status).state=="Branje zacetnega stanja" || id(max_status).state=="Obnavljanje nastavitev"));
@@ -3153,6 +3143,228 @@ script:
       - script.execute: refresh_ui
   parameters:
     delta: float
+- id: update_readable_scroll
+  mode: single
+  then:
+  - lambda: !lambda |
+      // Read from the beginning when a label enters the visible viewport.
+      // A 1 ms reverse leg makes the return a jump, with pauses at both ends.
+      lv_obj_t *labels[] = {
+       id(weather_status_label),
+       id(parameter_description_2),
+       id(parameter_value_2),
+       id(parameter_description_1),
+       id(parameter_value_1),
+       id(parameter_description_0),
+       id(parameter_value_0),
+       id(parameter_description_3),
+       id(parameter_value_3),
+       id(parameter_description_4),
+       id(parameter_value_4),
+       id(parameter_description_5),
+       id(parameter_value_5),
+       id(parameter_description_84),
+       id(parameter_value_84),
+       id(parameter_description_6),
+       id(parameter_value_6),
+       id(parameter_description_7),
+       id(parameter_value_7),
+       id(parameter_description_8),
+       id(parameter_value_8),
+       id(parameter_description_9),
+       id(parameter_value_9),
+       id(parameter_description_10),
+       id(parameter_value_10),
+       id(parameter_description_11),
+       id(parameter_value_11),
+       id(parameter_description_85),
+       id(parameter_value_85),
+       id(parameter_description_12),
+       id(parameter_value_12),
+       id(parameter_description_13),
+       id(parameter_value_13),
+       id(parameter_description_14),
+       id(parameter_value_14),
+       id(parameter_description_15),
+       id(parameter_value_15),
+       id(parameter_description_86),
+       id(parameter_value_86),
+       id(parameter_description_16),
+       id(parameter_value_16),
+       id(parameter_description_17),
+       id(parameter_value_17),
+       id(parameter_description_87),
+       id(parameter_value_87),
+       id(parameter_description_18),
+       id(parameter_value_18),
+       id(parameter_description_19),
+       id(parameter_value_19),
+       id(parameter_description_20),
+       id(parameter_value_20),
+       id(parameter_description_21),
+       id(parameter_value_21),
+       id(parameter_description_22),
+       id(parameter_value_22),
+       id(parameter_description_23),
+       id(parameter_value_23),
+       id(parameter_description_24),
+       id(parameter_value_24),
+       id(parameter_description_25),
+       id(parameter_value_25),
+       id(parameter_description_26),
+       id(parameter_value_26),
+       id(parameter_description_27),
+       id(parameter_value_27),
+       id(parameter_description_28),
+       id(parameter_value_28),
+       id(parameter_description_29),
+       id(parameter_value_29),
+       id(parameter_description_30),
+       id(parameter_value_30),
+       id(parameter_description_31),
+       id(parameter_value_31),
+       id(parameter_description_32),
+       id(parameter_value_32),
+       id(parameter_description_33),
+       id(parameter_value_33),
+       id(parameter_description_34),
+       id(parameter_value_34),
+       id(parameter_description_35),
+       id(parameter_value_35),
+       id(parameter_description_36),
+       id(parameter_value_36),
+       id(parameter_description_37),
+       id(parameter_value_37),
+       id(parameter_description_38),
+       id(parameter_value_38),
+       id(parameter_description_39),
+       id(parameter_value_39),
+       id(parameter_description_40),
+       id(parameter_value_40),
+       id(parameter_description_41),
+       id(parameter_value_41),
+       id(parameter_description_42),
+       id(parameter_value_42),
+       id(parameter_description_43),
+       id(parameter_value_43),
+       id(parameter_description_44),
+       id(parameter_value_44),
+       id(parameter_description_45),
+       id(parameter_value_45),
+       id(parameter_description_46),
+       id(parameter_value_46),
+       id(parameter_description_47),
+       id(parameter_value_47),
+       id(parameter_description_48),
+       id(parameter_value_48),
+       id(parameter_description_49),
+       id(parameter_value_49),
+       id(parameter_description_50),
+       id(parameter_value_50),
+       id(parameter_description_51),
+       id(parameter_value_51),
+       id(parameter_description_52),
+       id(parameter_value_52),
+       id(parameter_description_53),
+       id(parameter_value_53),
+       id(parameter_description_88),
+       id(parameter_value_88),
+       id(parameter_description_54),
+       id(parameter_value_54),
+       id(parameter_description_55),
+       id(parameter_value_55),
+       id(parameter_description_56),
+       id(parameter_value_56),
+       id(parameter_description_57),
+       id(parameter_value_57),
+       id(parameter_description_58),
+       id(parameter_value_58),
+       id(parameter_description_59),
+       id(parameter_value_59),
+       id(parameter_description_60),
+       id(parameter_value_60),
+       id(parameter_description_61),
+       id(parameter_value_61),
+       id(parameter_description_62),
+       id(parameter_value_62),
+       id(parameter_description_63),
+       id(parameter_value_63),
+       id(parameter_description_64),
+       id(parameter_value_64),
+       id(parameter_description_65),
+       id(parameter_value_65),
+       id(parameter_description_66),
+       id(parameter_value_66),
+       id(parameter_description_67),
+       id(parameter_value_67),
+       id(parameter_description_68),
+       id(parameter_value_68),
+       id(parameter_description_69),
+       id(parameter_value_69),
+       id(parameter_description_70),
+       id(parameter_value_70),
+       id(parameter_description_71),
+       id(parameter_value_71),
+       id(parameter_description_72),
+       id(parameter_value_72),
+       id(parameter_description_73),
+       id(parameter_value_73),
+       id(parameter_description_74),
+       id(parameter_value_74),
+       id(parameter_description_75),
+       id(parameter_value_75),
+       id(parameter_description_76),
+       id(parameter_value_76),
+       id(parameter_description_77),
+       id(parameter_value_77),
+       id(parameter_description_78),
+       id(parameter_value_78),
+       id(parameter_description_79),
+       id(parameter_value_79),
+       id(parameter_description_80),
+       id(parameter_value_80),
+       id(parameter_description_81),
+       id(parameter_value_81),
+       id(parameter_description_89),
+       id(parameter_value_89),
+       id(parameter_description_82),
+       id(parameter_value_82),
+       id(parameter_description_83),
+       id(parameter_value_83),
+       id(parameter_title)
+      };
+      constexpr size_t count = sizeof(labels) / sizeof(labels[0]);
+      static bool visible_before[count] = {};
+      static uint8_t animation_tag;
+      for (size_t i = 0; i < count; ++i) {
+       lv_obj_t *label = labels[i];
+       const bool visible = id(screen_mode) == 0 && lv_obj_is_visible(label);
+       if (!visible) {
+        visible_before[i] = false;
+        continue;
+       }
+       lv_anim_t *current = lv_anim_get(label, nullptr);
+       const bool configure = current != nullptr && current->exec_cb != nullptr &&
+        (!visible_before[i] || lv_anim_get_user_data(current) != &animation_tag);
+       visible_before[i] = true;
+       if (!configure) continue;
+       const int32_t distance = abs(current->end_value - current->start_value);
+       if (distance == 0) continue;
+       const lv_anim_exec_xcb_t move_text = current->exec_cb;
+       lv_anim_t animation;
+       lv_anim_init(&animation);
+       lv_anim_set_var(&animation, label);
+       lv_anim_set_exec_cb(&animation, move_text);
+       lv_anim_set_values(&animation, 0, -distance);
+       lv_anim_set_duration(&animation, lv_anim_speed_to_time(32, 0, -distance));
+       lv_anim_set_delay(&animation, 2000);
+       lv_anim_set_reverse_duration(&animation, 1);
+       lv_anim_set_reverse_delay(&animation, 1200);
+       lv_anim_set_repeat_delay(&animation, 2000);
+       lv_anim_set_repeat_count(&animation, LV_ANIM_REPEAT_INFINITE);
+       lv_anim_set_user_data(&animation, &animation_tag);
+       lv_anim_start(&animation);
+      }
 lvgl:
   id: panel_ui
   displays:
@@ -3459,8 +3671,8 @@ lvgl:
                 width: 104
                 text_align: CENTER
                 text_font: mode_mdi_96
-                text_color: 13358561
-                text_opa: 22%
+                text_color: 16735029
+                text_opa: 50%
                 clickable: false
                 scrollable: false
             - label:
@@ -3503,8 +3715,8 @@ lvgl:
                 width: 104
                 text_align: CENTER
                 text_font: mode_mdi_96
-                text_color: 13358561
-                text_opa: 22%
+                text_color: 16735029
+                text_opa: 50%
                 clickable: false
                 scrollable: false
             - label:
@@ -3547,8 +3759,8 @@ lvgl:
                 width: 104
                 text_align: CENTER
                 text_font: mode_mdi_96
-                text_color: 13358561
-                text_opa: 22%
+                text_color: 16735029
+                text_opa: 50%
                 clickable: false
                 scrollable: false
             - label:
@@ -3591,8 +3803,8 @@ lvgl:
                 width: 104
                 text_align: CENTER
                 text_font: mode_mdi_96
-                text_color: 13358561
-                text_opa: 22%
+                text_color: 16735029
+                text_opa: 50%
                 clickable: false
                 scrollable: false
             - label:
@@ -3674,8 +3886,8 @@ lvgl:
             width: 144
             text_align: CENTER
             text_font: mode_mdi_96
-            text_color: 13358561
-            text_opa: 22%
+            text_color: 16735029
+            text_opa: 50%
             clickable: false
             scrollable: false
         - label:
@@ -3720,8 +3932,8 @@ lvgl:
             width: 144
             text_align: CENTER
             text_font: mode_mdi_96
-            text_color: 13358561
-            text_opa: 22%
+            text_color: 16735029
+            text_opa: 50%
             clickable: false
             scrollable: false
         - label:
@@ -3766,8 +3978,8 @@ lvgl:
             width: 144
             text_align: CENTER
             text_font: mode_mdi_96
-            text_color: 13358561
-            text_opa: 22%
+            text_color: 16735029
+            text_opa: 50%
             clickable: false
             scrollable: false
         - label:
@@ -3812,8 +4024,8 @@ lvgl:
             width: 144
             text_align: CENTER
             text_font: mode_mdi_96
-            text_color: 13358561
-            text_opa: 22%
+            text_color: 16735029
+            text_opa: 50%
             clickable: false
             scrollable: false
         - label:
@@ -3858,8 +4070,8 @@ lvgl:
             width: 144
             text_align: CENTER
             text_font: mode_mdi_96
-            text_color: 13358561
-            text_opa: 22%
+            text_color: 16735029
+            text_opa: 50%
             clickable: false
             scrollable: false
         - label:
@@ -5545,7 +5757,7 @@ lvgl:
         width: 760
         height: 18
         text_color: 9741240
-        long_mode: SCROLL_CIRCULAR
+        long_mode: SCROLL
     on_load:
     - script.execute: fetch_weather
     on_swipe_left:
@@ -5676,7 +5888,7 @@ lvgl:
                 text: Opis
                 x: 74
                 y: 9
-                width: 302
+                width: 394
                 height: 22
                 text_font: parameter_table_font
                 text_color: 9741240
@@ -5685,9 +5897,9 @@ lvgl:
                 long_mode: CLIP
             - label:
                 text: Min
-                x: 388
+                x: 480
                 y: 9
-                width: 72
+                width: 60
                 height: 22
                 text_font: parameter_table_font
                 text_color: 9741240
@@ -5696,9 +5908,9 @@ lvgl:
                 long_mode: CLIP
             - label:
                 text: Max
-                x: 468
+                x: 552
                 y: 9
-                width: 72
+                width: 60
                 height: 22
                 text_font: parameter_table_font
                 text_color: 9741240
@@ -5706,10 +5918,10 @@ lvgl:
                 scrollable: false
                 long_mode: CLIP
             - label:
-                text: Trenutna vrednost
-                x: 548
+                text: Tr._Vr.
+                x: 624
                 y: 9
-                width: 176
+                width: 100
                 height: 22
                 text_font: parameter_table_font
                 text_color: 9741240
@@ -5761,18 +5973,19 @@ lvgl:
                     text: Ciljna temperatura ogrevanja prostorov
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_2
                 - label:
                     text: '10'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -5781,9 +5994,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '55'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -5792,15 +6005,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_2
             - button:
                 id: parameter_row_1
@@ -5834,18 +6047,19 @@ lvgl:
                     text: Ciljna temperatura hlajenja prostorov
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_1
                 - label:
                     text: '10'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -5854,9 +6068,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '25'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -5865,15 +6079,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_1
             - button:
                 id: parameter_row_0
@@ -5907,18 +6121,19 @@ lvgl:
                     text: Ciljna temperatura sanitarne vode
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_0
                 - label:
                     text: '10'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -5927,9 +6142,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '60'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -5938,15 +6153,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_0
             - button:
                 id: parameter_row_3
@@ -5980,18 +6195,19 @@ lvgl:
                     text: Ciljna sobna temperatura
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_3
                 - label:
                     text: '18'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -6000,9 +6216,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '35'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -6011,15 +6227,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_3
             - button:
                 id: parameter_row_4
@@ -6053,18 +6269,19 @@ lvgl:
                     text: Temperaturna histereza ogrevanja/hlajenja
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_4
                 - label:
                     text: '1'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -6073,9 +6290,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '15'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -6084,15 +6301,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_4
             - button:
                 id: parameter_row_5
@@ -6126,18 +6343,19 @@ lvgl:
                     text: Histereza sanitarne vode
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_5
                 - label:
                     text: '2'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -6146,9 +6364,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '15'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -6157,15 +6375,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_5
             - button:
                 id: parameter_row_84
@@ -6199,18 +6417,19 @@ lvgl:
                     text: Omogočanje AU za sanitarno vodo
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_84
                 - label:
                     text: '0'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -6219,9 +6438,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '1'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -6230,15 +6449,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_84
             - button:
                 id: parameter_row_6
@@ -6272,18 +6491,19 @@ lvgl:
                     text: Največja frekvenca za sanitarno vodo
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_6
                 - label:
                     text: '2'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -6292,9 +6512,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '10'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -6303,15 +6523,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_6
             - button:
                 id: parameter_row_7
@@ -6345,18 +6565,19 @@ lvgl:
                     text: Interval dezinfekcije v dnevih
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_7
                 - label:
                     text: '1'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -6365,9 +6586,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '99'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -6376,15 +6597,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_7
             - button:
                 id: parameter_row_8
@@ -6418,18 +6639,19 @@ lvgl:
                     text: Ura začetka dezinfekcije
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_8
                 - label:
                     text: '0'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -6438,9 +6660,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '23'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -6449,15 +6671,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_8
             - button:
                 id: parameter_row_9
@@ -6491,18 +6713,19 @@ lvgl:
                     text: Trajanje dezinfekcije
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_9
                 - label:
                     text: '5'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -6511,9 +6734,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '99'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -6522,15 +6745,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_9
             - button:
                 id: parameter_row_10
@@ -6564,18 +6787,19 @@ lvgl:
                     text: Temperatura dezinfekcije
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_10
                 - label:
                     text: '50'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -6584,9 +6808,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '75'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -6595,15 +6819,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_10
             - button:
                 id: parameter_row_11
@@ -6637,18 +6861,19 @@ lvgl:
                     text: Prisilna dezinfekcija
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_11
                 - label:
                     text: '0'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -6657,9 +6882,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '2'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -6668,15 +6893,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_11
             - button:
                 id: parameter_row_85
@@ -6710,18 +6935,19 @@ lvgl:
                     text: Omogočanje funkcije sanitarne vode
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_85
                 - label:
                     text: '0'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -6730,9 +6956,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '1'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -6741,15 +6967,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_85
             - button:
                 id: parameter_row_12
@@ -6783,18 +7009,19 @@ lvgl:
                     text: Način delovanja obtočne črpalke sanitarne vode
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_12
                 - label:
                     text: '0'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -6803,9 +7030,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '3'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -6814,15 +7041,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_12
             - button:
                 id: parameter_row_13
@@ -6856,18 +7083,19 @@ lvgl:
                     text: Temperaturna razlika za vklop obtočne črpalke sanitarne vode
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_13
                 - label:
                     text: '0'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -6876,9 +7104,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '20'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -6887,15 +7115,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_13
             - button:
                 id: parameter_row_14
@@ -6929,18 +7157,19 @@ lvgl:
                     text: Največja temperatura ogrevanja AU
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_14
                 - label:
                     text: '35'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -6949,9 +7178,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '50'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -6960,15 +7189,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_14
             - button:
                 id: parameter_row_15
@@ -7002,18 +7231,19 @@ lvgl:
                     text: Temperaturni odmik ogrevanja AU
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_15
                 - label:
                     text: '-15'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -7022,9 +7252,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '15'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -7033,15 +7263,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_15
             - button:
                 id: parameter_row_86
@@ -7075,18 +7305,19 @@ lvgl:
                     text: Omogočanje AU pri ogrevanju prostorov
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_86
                 - label:
                     text: '0'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -7095,9 +7326,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '1'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -7106,15 +7337,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_86
             - button:
                 id: parameter_row_16
@@ -7148,18 +7379,19 @@ lvgl:
                     text: Začetek nočnega načina
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_16
                 - label:
                     text: '0'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -7168,9 +7400,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '23'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -7179,15 +7411,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_16
             - button:
                 id: parameter_row_17
@@ -7221,18 +7453,19 @@ lvgl:
                     text: Konec nočnega načina
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_17
                 - label:
                     text: '0'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -7241,9 +7474,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '23'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -7252,15 +7485,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_17
             - button:
                 id: parameter_row_87
@@ -7294,18 +7527,19 @@ lvgl:
                     text: Omogočanje nočnega načina
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_87
                 - label:
                     text: '0'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -7314,9 +7548,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '1'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -7325,15 +7559,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_87
             - button:
                 id: parameter_row_18
@@ -7367,18 +7601,19 @@ lvgl:
                     text: Način delovanja vodne črpalke
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_18
                 - label:
                     text: '0'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -7387,9 +7622,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '2'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -7398,15 +7633,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_18
             - button:
                 id: parameter_row_19
@@ -7440,18 +7675,19 @@ lvgl:
                     text: Čas delovanja črpalke za zaščito pred zmrzovanjem
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_19
                 - label:
                     text: '5'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -7460,9 +7696,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '50'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -7471,15 +7707,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_19
             - button:
                 id: parameter_row_20
@@ -7513,18 +7749,19 @@ lvgl:
                     text: Temperaturna razlika za regulacijo hitrosti črpalke
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_20
                 - label:
                     text: '3'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -7533,9 +7770,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '8'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -7544,15 +7781,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_20
             - button:
                 id: parameter_row_21
@@ -7586,18 +7823,19 @@ lvgl:
                     text: Najmanjša hitrost PWM črpalke
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_21
                 - label:
                     text: '2'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -7606,9 +7844,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '8'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -7617,15 +7855,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_21
             - button:
                 id: parameter_row_22
@@ -7659,18 +7897,19 @@ lvgl:
                     text: Zunanja temperatura za vklop pomožnega električnega ogrevanja prostorov
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_22
                 - label:
                     text: '-30'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -7679,9 +7918,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '20'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -7690,15 +7929,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_22
             - button:
                 id: parameter_row_23
@@ -7732,18 +7971,19 @@ lvgl:
                     text: Zunanja temperatura za vklop pomožnega električnega grelnika sanitarne vode
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_23
                 - label:
                     text: '-30'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -7752,9 +7992,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '20'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -7763,15 +8003,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_23
             - button:
                 id: parameter_row_24
@@ -7805,18 +8045,19 @@ lvgl:
                     text: Temperaturni odmik za izklop električnega grelnika
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_24
                 - label:
                     text: '1'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -7825,9 +8066,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '15'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -7836,15 +8077,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_24
             - button:
                 id: parameter_row_25
@@ -7878,18 +8119,19 @@ lvgl:
                     text: Opredelitev funkcije E2
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_25
                 - label:
                     text: '0'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -7898,9 +8140,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '1'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -7909,15 +8151,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_25
             - button:
                 id: parameter_row_26
@@ -7951,18 +8193,19 @@ lvgl:
                     text: Temperatura za vklop drugega vira toplote
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_26
                 - label:
                     text: '-30'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -7971,9 +8214,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '20'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -7982,15 +8225,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_26
             - button:
                 id: parameter_row_27
@@ -8024,18 +8267,19 @@ lvgl:
                     text: Temperatura zaščite ogrevanja/hlajenja pred zmrzovanjem
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_27
                 - label:
                     text: '-15'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -8044,9 +8288,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '5'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -8055,15 +8299,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_27
             - button:
                 id: parameter_row_28
@@ -8097,18 +8341,19 @@ lvgl:
                     text: Način odtaljevanja
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_28
                 - label:
                     text: '0'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -8117,9 +8362,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '2'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -8128,15 +8373,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_28
             - button:
                 id: parameter_row_29
@@ -8170,18 +8415,19 @@ lvgl:
                     text: Temperatura začetka odtaljevanja
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_29
                 - label:
                     text: '-8'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -8190,9 +8436,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '2'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -8201,15 +8447,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_29
             - button:
                 id: parameter_row_30
@@ -8243,18 +8489,19 @@ lvgl:
                     text: Množilnik intervala odtaljevanja
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_30
                 - label:
                     text: '0'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -8263,9 +8510,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '4'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -8274,15 +8521,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_30
             - button:
                 id: parameter_row_31
@@ -8316,18 +8563,19 @@ lvgl:
                     text: Interval do prvega odtaljevanja
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_31
                 - label:
                     text: '15'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -8336,9 +8584,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '99'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -8347,15 +8595,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_31
             - button:
                 id: parameter_row_32
@@ -8389,18 +8637,19 @@ lvgl:
                     text: Frekvenca kompresorja med odtaljevanjem
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_32
                 - label:
                     text: '30'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -8409,9 +8658,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '90'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -8420,15 +8669,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_32
             - button:
                 id: parameter_row_33
@@ -8462,18 +8711,19 @@ lvgl:
                     text: Temperatura zaključka odtaljevanja
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_33
                 - label:
                     text: '5'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -8482,9 +8732,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '30'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -8493,15 +8743,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_33
             - button:
                 id: parameter_row_34
@@ -8535,18 +8785,19 @@ lvgl:
                     text: Najdaljši čas odtaljevanja
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_34
                 - label:
                     text: '2'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -8555,9 +8806,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '20'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -8566,15 +8817,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_34
             - button:
                 id: parameter_row_35
@@ -8608,18 +8859,19 @@ lvgl:
                     text: Temperaturna razlika za način odtaljevanja 2
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_35
                 - label:
                     text: '0'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -8628,9 +8880,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '10'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -8639,15 +8891,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_35
             - button:
                 id: parameter_row_36
@@ -8681,18 +8933,19 @@ lvgl:
                     text: Tlačna razlika za način odtaljevanja 2
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_36
                 - label:
                     text: '0.01'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -8701,9 +8954,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '1'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -8712,15 +8965,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_36
             - button:
                 id: parameter_row_37
@@ -8754,18 +9007,19 @@ lvgl:
                     text: Največja hitrost EC ventilatorja
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_37
                 - label:
                     text: '500'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -8774,9 +9028,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '1500'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -8785,15 +9039,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_37
             - button:
                 id: parameter_row_38
@@ -8827,18 +9081,19 @@ lvgl:
                     text: Temperaturna razlika za regulacijo ventilatorja pri ogrevanju
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_38
                 - label:
                     text: '2'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -8847,9 +9102,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '15'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -8858,15 +9113,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_38
             - button:
                 id: parameter_row_39
@@ -8900,18 +9155,19 @@ lvgl:
                     text: Temperaturna razlika za regulacijo ventilatorja pri hlajenju
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_39
                 - label:
                     text: '3'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -8920,9 +9176,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '18'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -8931,15 +9187,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_39
             - button:
                 id: parameter_row_40
@@ -8973,18 +9229,19 @@ lvgl:
                     text: Regulacija hitrosti EC ventilatorja
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_40
                 - label:
                     text: '0'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -8993,9 +9250,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '1'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -9004,15 +9261,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_40
             - button:
                 id: parameter_row_41
@@ -9046,18 +9303,19 @@ lvgl:
                     text: Ročno nastavljena hitrost EC ventilatorja
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_41
                 - label:
                     text: '0'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -9066,9 +9324,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '1500'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -9077,15 +9335,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_41
             - button:
                 id: parameter_row_42
@@ -9119,18 +9377,19 @@ lvgl:
                     text: Nastavitev modela inverterskega kompresorja
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_42
                 - label:
                     text: '0'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -9139,9 +9398,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '999'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -9150,15 +9409,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_42
             - button:
                 id: parameter_row_43
@@ -9192,18 +9451,19 @@ lvgl:
                     text: Način nastavitve delovne frekvence
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_43
                 - label:
                     text: '0'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -9212,9 +9472,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '1'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -9223,15 +9483,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_43
             - button:
                 id: parameter_row_44
@@ -9265,18 +9525,19 @@ lvgl:
                     text: Fiksna delovna frekvenca za preizkus
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_44
                 - label:
                     text: '10'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -9285,9 +9546,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '100'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -9296,15 +9557,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_44
             - button:
                 id: parameter_row_45
@@ -9338,18 +9599,19 @@ lvgl:
                     text: Tok za omejitev frekvence kompresorja
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_45
                 - label:
                     text: '1'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -9358,9 +9620,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '50'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -9369,15 +9631,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_45
             - button:
                 id: parameter_row_46
@@ -9411,18 +9673,19 @@ lvgl:
                     text: Tok za znižanje frekvence kompresorja
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_46
                 - label:
                     text: '1'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -9431,9 +9694,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '50'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -9442,15 +9705,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_46
             - button:
                 id: parameter_row_47
@@ -9484,18 +9747,19 @@ lvgl:
                     text: Tok za izklop kompresorja
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_47
                 - label:
                     text: '1'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -9504,9 +9768,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '50'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -9515,15 +9779,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_47
             - button:
                 id: parameter_row_48
@@ -9557,18 +9821,19 @@ lvgl:
                     text: Največja frekvenca kompresorja
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_48
                 - label:
                     text: '50'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -9577,9 +9842,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '120'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -9588,15 +9853,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_48
             - button:
                 id: parameter_row_49
@@ -9630,18 +9895,19 @@ lvgl:
                     text: Najmanjša frekvenca kompresorja
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_49
                 - label:
                     text: '20'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -9650,9 +9916,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '50'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -9661,15 +9927,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_49
             - button:
                 id: parameter_row_50
@@ -9703,18 +9969,19 @@ lvgl:
                     text: Izbira vrste zaznavanja pretoka ogrevalnega/hladilnega kroga
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_50
                 - label:
                     text: '0'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -9723,9 +9990,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '1'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -9734,15 +10001,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_50
             - button:
                 id: parameter_row_51
@@ -9776,18 +10043,19 @@ lvgl:
                     text: Najmanjši pretok ogrevalnega/hladilnega kroga
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_51
                 - label:
                     text: '3'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -9796,9 +10064,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '80'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -9807,15 +10075,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_51
             - button:
                 id: parameter_row_52
@@ -9849,18 +10117,19 @@ lvgl:
                     text: Izbira funkcije ogrevanja/hlajenja
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_52
                 - label:
                     text: '0'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -9869,9 +10138,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '2'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -9880,15 +10149,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_52
             - button:
                 id: parameter_row_53
@@ -9922,18 +10191,19 @@ lvgl:
                     text: Izbira vodnega ali zračnega vira
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_53
                 - label:
                     text: '0'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -9942,9 +10212,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '1'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -9953,15 +10223,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_53
             - button:
                 id: parameter_row_88
@@ -9995,18 +10265,19 @@ lvgl:
                     text: Obnovitev delovanja po izpadu napajanja
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_88
                 - label:
                     text: '0'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -10015,9 +10286,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '1'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -10026,15 +10297,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_88
             - button:
                 id: parameter_row_54
@@ -10068,18 +10339,19 @@ lvgl:
                     text: Način krmiljenja glavnega ventila
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_54
                 - label:
                     text: '0'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -10088,9 +10360,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '3'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -10099,15 +10371,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_54
             - button:
                 id: parameter_row_55
@@ -10141,18 +10413,19 @@ lvgl:
                     text: Začetna odprtost glavnega ventila pri ogrevanju (ročna nastavitev za preizkus)
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_55
                 - label:
                     text: '50'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -10161,9 +10434,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '480'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -10172,15 +10445,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_55
             - button:
                 id: parameter_row_56
@@ -10214,18 +10487,19 @@ lvgl:
                     text: Začetna odprtost glavnega ventila pri hlajenju (ročna nastavitev za preizkus)
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_56
                 - label:
                     text: '50'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -10234,9 +10508,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '480'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -10245,15 +10519,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_56
             - button:
                 id: parameter_row_57
@@ -10287,18 +10561,19 @@ lvgl:
                     text: Pregretje glavnega ventila pri ogrevanju
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_57
                 - label:
                     text: '-5'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -10307,9 +10582,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '10'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -10318,15 +10593,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_57
             - button:
                 id: parameter_row_58
@@ -10360,18 +10635,19 @@ lvgl:
                     text: Pregretje glavnega ventila pri hlajenju
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_58
                 - label:
                     text: '-5'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -10380,9 +10656,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '10'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -10391,15 +10667,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_58
             - button:
                 id: parameter_row_59
@@ -10433,18 +10709,19 @@ lvgl:
                     text: Način krmiljenja ventila EVI
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_59
                 - label:
                     text: '0'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -10453,9 +10730,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '3'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -10464,15 +10741,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_59
             - button:
                 id: parameter_row_60
@@ -10506,18 +10783,19 @@ lvgl:
                     text: Začetna odprtost ventila EVI pri ogrevanju (ročna nastavitev za preizkus)
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_60
                 - label:
                     text: '40'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -10526,9 +10804,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '480'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -10537,15 +10815,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_60
             - button:
                 id: parameter_row_61
@@ -10579,18 +10857,19 @@ lvgl:
                     text: Temperatura tlačnega plina za odprtje ventila EVI pri ogrevanju
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_61
                 - label:
                     text: '50'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -10599,9 +10878,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '120'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -10610,15 +10889,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_61
             - button:
                 id: parameter_row_62
@@ -10652,18 +10931,19 @@ lvgl:
                     text: Temperatura tlačnega plina za odprtje ventila EVI pri hlajenju
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_62
                 - label:
                     text: '50'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -10672,9 +10952,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '120'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -10683,15 +10963,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_62
             - button:
                 id: parameter_row_63
@@ -10725,18 +11005,19 @@ lvgl:
                     text: Histereza temperature tlačnega plina za zaprtje ventila EVI
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_63
                 - label:
                     text: '2'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -10745,9 +11026,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '20'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -10756,15 +11037,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_63
             - button:
                 id: parameter_row_64
@@ -10798,18 +11079,19 @@ lvgl:
                     text: Histereza zunanje temperature za zaprtje ventila EVI
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_64
                 - label:
                     text: '2'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -10818,9 +11100,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '10'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -10829,15 +11111,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_64
             - button:
                 id: parameter_row_65
@@ -10871,18 +11153,19 @@ lvgl:
                     text: Zunanja temperatura za odprtje ventila EVI pri ogrevanju
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_65
                 - label:
                     text: '-15'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -10891,9 +11174,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '20'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -10902,15 +11185,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_65
             - button:
                 id: parameter_row_66
@@ -10944,18 +11227,19 @@ lvgl:
                     text: Zunanja temperatura za odprtje ventila EVI pri hlajenju
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_66
                 - label:
                     text: '20'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -10964,9 +11248,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '80'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -10975,15 +11259,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_66
             - button:
                 id: parameter_row_67
@@ -11017,18 +11301,19 @@ lvgl:
                     text: Izbira tipala tlaka
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_67
                 - label:
                     text: '0'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -11037,9 +11322,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '1'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -11048,15 +11333,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_67
             - button:
                 id: parameter_row_68
@@ -11090,18 +11375,19 @@ lvgl:
                     text: Tlak za omejitev frekvence v načinu ogrevanja/hlajenja
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_68
                 - label:
                     text: '2'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -11110,9 +11396,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '4.5'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -11121,15 +11407,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_68
             - button:
                 id: parameter_row_69
@@ -11163,18 +11449,19 @@ lvgl:
                     text: Tlak za odpravo omejitve frekvence v načinu ogrevanja/hlajenja
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_69
                 - label:
                     text: '2'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -11183,9 +11470,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '4.5'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -11194,15 +11481,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_69
             - button:
                 id: parameter_row_70
@@ -11236,18 +11523,19 @@ lvgl:
                     text: Tlak za omejitev frekvence v načinu sanitarne vode
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_70
                 - label:
                     text: '2'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -11256,9 +11544,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '4.5'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -11267,15 +11555,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_70
             - button:
                 id: parameter_row_71
@@ -11309,18 +11597,19 @@ lvgl:
                     text: Tlak za odpravo omejitve frekvence v načinu sanitarne vode
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_71
                 - label:
                     text: '2'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -11329,9 +11618,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '4.5'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -11340,15 +11629,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_71
             - button:
                 id: parameter_row_72
@@ -11382,18 +11671,19 @@ lvgl:
                     text: Nastavitev visokotlačne zaščite
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_72
                 - label:
                     text: '2.5'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -11402,9 +11692,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '5'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -11413,15 +11703,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_72
             - button:
                 id: parameter_row_73
@@ -11455,18 +11745,19 @@ lvgl:
                     text: Nastavitev nizkotlačne zaščite
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_73
                 - label:
                     text: '0.01'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -11475,9 +11766,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '1'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -11486,15 +11777,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_73
             - button:
                 id: parameter_row_74
@@ -11528,18 +11819,19 @@ lvgl:
                     text: Histereza za sprostitev visokotlačne zaščite
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_74
                 - label:
                     text: '0.2'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -11548,9 +11840,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '1.5'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -11559,15 +11851,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_74
             - button:
                 id: parameter_row_75
@@ -11601,18 +11893,19 @@ lvgl:
                     text: Histereza za sprostitev nizkotlačne zaščite
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_75
                 - label:
                     text: '0.01'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -11621,9 +11914,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '1'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -11632,15 +11925,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_75
             - button:
                 id: parameter_row_76
@@ -11674,18 +11967,19 @@ lvgl:
                     text: Način krmiljenja električnega grelnika
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_76
                 - label:
                     text: '0'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -11694,9 +11988,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '1'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -11705,15 +11999,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_76
             - button:
                 id: parameter_row_77
@@ -11747,18 +12041,19 @@ lvgl:
                     text: Interval poročanja
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_77
                 - label:
                     text: '30'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -11767,9 +12062,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '9999'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -11778,15 +12073,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_77
             - button:
                 id: parameter_row_78
@@ -11820,18 +12115,19 @@ lvgl:
                     text: Obnovitev tovarniških nastavitev
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_78
                 - label:
                     text: '0'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -11840,9 +12136,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '1'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -11851,15 +12147,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_78
             - button:
                 id: parameter_row_79
@@ -11893,18 +12189,19 @@ lvgl:
                     text: Nastavitev uporabniškega gesla
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_79
                 - label:
                     text: '0'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -11913,9 +12210,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '9999'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -11924,15 +12221,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_79
             - button:
                 id: parameter_row_80
@@ -11966,18 +12263,19 @@ lvgl:
                     text: Nastavitev skrbniškega gesla
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_80
                 - label:
                     text: '0'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -11986,9 +12284,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '9999'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -11997,15 +12295,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_80
             - button:
                 id: parameter_row_81
@@ -12039,18 +12337,19 @@ lvgl:
                     text: Zunanja temperatura za vklop grelnika podnožja
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_81
                 - label:
                     text: '-25'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -12059,9 +12358,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '2'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -12070,15 +12369,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_81
             - button:
                 id: parameter_row_89
@@ -12112,18 +12411,19 @@ lvgl:
                     text: Spirala sanitarne vode
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_89
                 - label:
                     text: '0'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -12132,9 +12432,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '1'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -12143,15 +12443,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_89
             - button:
                 id: parameter_row_82
@@ -12185,18 +12485,19 @@ lvgl:
                     text: Temperatura zaščite zemeljskega vira pred zmrzovanjem
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_82
                 - label:
                     text: '-25'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -12205,9 +12506,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '20'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -12216,15 +12517,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_82
             - button:
                 id: parameter_row_83
@@ -12258,18 +12559,19 @@ lvgl:
                     text: Naklon krivulje AU
                     x: 74
                     y: 12
-                    width: 302
+                    width: 394
                     height: 22
                     text_font: parameter_table_font
                     text_color: 14870768
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
+                    id: parameter_description_83
                 - label:
                     text: '0'
-                    x: 388
+                    x: 480
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -12278,9 +12580,9 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: '6'
-                    x: 468
+                    x: 552
                     y: 12
-                    width: 72
+                    width: 60
                     height: 22
                     text_font: parameter_table_font
                     text_color: 9741240
@@ -12289,15 +12591,15 @@ lvgl:
                     long_mode: CLIP
                 - label:
                     text: --
-                    x: 548
+                    x: 624
                     y: 12
-                    width: 176
+                    width: 100
                     height: 22
                     text_font: parameter_table_font
                     text_color: 8246268
                     clickable: false
                     scrollable: false
-                    long_mode: SCROLL_CIRCULAR
+                    long_mode: SCROLL
                     id: parameter_value_83
   resume_on_input: false
   top_layer:
@@ -12398,7 +12700,7 @@ lvgl:
             id: parameter_title
             width: 760
             height: 27
-            long_mode: SCROLL_CIRCULAR
+            long_mode: SCROLL
         - label:
             text: Meje
             x: 20
@@ -12501,6 +12803,7 @@ interval:
 - interval: 100ms
   then:
   - script.execute: manage_screen
+  - script.execute: update_readable_scroll
 font:
 - file: https://raw.githubusercontent.com/Templarian/MaterialDesign-Webfont/v7.4.47/fonts/materialdesignicons-webfont.ttf
   id: mdi_30
