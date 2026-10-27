@@ -46,6 +46,15 @@ pca9554:
 - id: waveshare_pca9554_hub
   address: 32
 globals:
+# R5 zunaj Gretja: +1 C neprekinjeno 30 s za odpiranje.
+- id: w_dhw_off_waiting
+  type: bool
+  restore_value: false
+  initial_value: 'false'
+- id: w_dhw_off_since
+  type: uint32_t
+  restore_value: false
+  initial_value: '0'
 - id: w_mode_pending
   type: bool
   initial_value: 'false'
@@ -144,20 +153,25 @@ script:
   mode: restart
   then:
   - lambda: |-
-      if(id(turbo_valves_forced)){id(w_r_5_dhw).turn_on();return;}
-      if (!id(n_rez_nast).has_state() || !id(n_vkl).has_state()) return;
+      if(id(turbo_valves_forced)){id(w_dhw_off_waiting)=false;id(w_r_5_dhw).turn_on();return;}
+      if (!id(n_rez_nast).has_state() || !id(n_vkl).has_state()) {
+        id(w_dhw_off_waiting) = false;
+        return;
+      }
       const auto selected = id(n_rez_nast).current_option();
       const bool combined = selected == "Ogrevanje + sanitarna voda" ||
                             selected == "Hlajenje + sanitarna voda";
       const bool dhw_active = id(n_vkl).state &&
           (selected == "Sanitarna voda" || combined);
       if (dhw_active) {
+        id(w_dhw_off_waiting) = false;
         id(w_r_5_dhw).turn_on();
         return;
       }
       const bool heating = id(n_vkl).state &&
           (selected == "Ogrevanje" || selected == "Ogrevanje + sanitarna voda");
       if (heating) {
+        id(w_dhw_off_waiting) = false;
         const auto policy = id(w_dhw_rez).current_option();
         if (policy == "Stalno odprt") {
           id(w_r_5_dhw).turn_on();
@@ -168,18 +182,40 @@ script:
           return;
         }
       }
-      if (!id(n_t_ac_izh).has_state() || !id(n_t_dhw).has_state()) return;
+      if (!id(n_t_ac_izh).has_state() || !id(n_t_dhw).has_state()) {
+        id(w_dhw_off_waiting) = false;
+        return;
+      }
       const float outlet = id(n_t_ac_izh).state;
       const float dhw = id(n_t_dhw).state;
-      if (!std::isfinite(outlet) || !std::isfinite(dhw)) return;
+      if (!std::isfinite(outlet) || !std::isfinite(dhw)) {
+        id(w_dhw_off_waiting) = false;
+        return;
+      }
       if (heating) {
         const float hysteresis = id(w_dhw_hys).state;
         if (!std::isfinite(hysteresis)) return;
         if (outlet > dhw) id(w_r_5_dhw).turn_on();
         else if (outlet < dhw - hysteresis) id(w_r_5_dhw).turn_off();
       } else {
-        if (outlet > dhw) id(w_r_5_dhw).turn_on();
-        else id(w_r_5_dhw).turn_off();
+        // Samo zunaj Gretja; DHW in Max sta obravnavana zgoraj.
+        const float delta = outlet - dhw;
+        if (delta <= 0.0f) {
+          id(w_dhw_off_waiting) = false;
+          id(w_r_5_dhw).turn_off();
+        } else if (delta < 1.0f || id(w_r_5_dhw).state) {
+          // Med 0 in +1 C ohrani rele, prekini pa cakanje na vklop.
+          id(w_dhw_off_waiting) = false;
+        } else {
+          const uint32_t now = millis();
+          if (!id(w_dhw_off_waiting)) {
+            id(w_dhw_off_since) = now;
+            id(w_dhw_off_waiting) = true;
+          } else if (uint32_t(now - id(w_dhw_off_since)) >= 15000U) {
+            id(w_dhw_off_waiting) = false;
+            id(w_r_5_dhw).turn_on();
+          }
+        }
       }
 - id: control_heat_pump_solid_fuel_valve
   mode: restart
@@ -303,7 +339,6 @@ switch:
 - platform: template
   id: w_rez_ogr
   name: W-Rez-Gretje
-  icon: mdi:heat-wave
   restore_mode: DISABLED
   lambda: |-
     if (!id(n_vkl).has_state() || !id(n_rez_nast).has_state()) return {};
@@ -322,7 +357,6 @@ switch:
 - platform: template
   id: w_rez_dhw
   name: W-Rez-DHW
-  icon: mdi:hot-tub
   restore_mode: DISABLED
   lambda: |-
     if (!id(n_vkl).has_state() || !id(n_rez_nast).has_state()) return {};
@@ -341,7 +375,6 @@ switch:
 - platform: template
   id: w_rez_hl
   name: W-Rez-Hlajenje
-  icon: mdi:snowflake-variant
   restore_mode: DISABLED
   lambda: |-
     if (!id(n_vkl).has_state() || !id(n_rez_nast).has_state()) return {};
@@ -469,3 +502,14 @@ switch:
     mode: OUTPUT
     number: 7
   restore_mode: ALWAYS_OFF
+
+
+# Lokalno odstevanje; brez dodatnih branj RS485.
+interval:
+- interval: 5s
+  then:
+  - if:
+      condition:
+        lambda: return id(w_dhw_off_waiting);
+      then:
+      - script.execute: control_domestic_hot_water_valve
