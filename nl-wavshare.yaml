@@ -1,4 +1,4 @@
-# 26.10.2026: rezimi samodejno krmilijo interni P00; brez rocnega master stikala.
+# 30.10.2026: N-Vkl ponovno v Controls; izklop prekine cakajoci zagon in Max.
 # Max: prisilno odprti DHW/Radi/Konv, po koncu obnova nastavitev in obicajna logika ventilov.
 packages:
   nl_rs485: !include 'nl-waveshare/rs485.yaml'
@@ -211,7 +211,7 @@ script:
           if (!id(w_dhw_off_waiting)) {
             id(w_dhw_off_since) = now;
             id(w_dhw_off_waiting) = true;
-          } else if (uint32_t(now - id(w_dhw_off_since)) >= 15000U) {
+          } else if (uint32_t(now - id(w_dhw_off_since)) >= 30000U) {
             id(w_dhw_off_waiting) = false;
             id(w_r_5_dhw).turn_on();
           }
@@ -414,7 +414,35 @@ switch:
       - lambda: !lambda |-
           id(turbo_keep_off)=true;
       - switch.turn_off: w_turbo_vkl
-  internal: true
+  internal: false
+  entity_category: ""
+  disabled_by_default: false
+  # Ohranjen ID in ime N-Vkl; zapis P00 se potrdi s ponovnim branjem.
+  write_lambda: |-
+    if (!x) {
+      // Prekini cakajoci vklop rezima, ne pa njegovega ze zahtevanega izklopa.
+      if (id(w_mode_pending) && id(w_mode_mask) != 0) {
+        id(w_mode_apply).stop();
+        id(w_mode_pending) = false;
+      }
+      if (id(turbo_running) || id(turbo_starting) || id(turbo_snapshot) != 0) {
+        id(turbo_keep_off) = true;
+        // Shrani tudi v obstojeci snapshot: po obnovi/restartu NL ostane OFF.
+        id(turbo_snapshot) &= ~0x100U;
+        id(turbo_start).stop();
+        id(turbo_running) = false;
+        id(turbo_starting) = false;
+        id(w_turbo_vkl).publish_state(false);
+        if (!id(turbo_restoring)) {
+          // Obnova po oddaji OFF; brez rekurzivnega klica iz write_lambda.
+          App.scheduler.set_timeout(id(n_vkl), uint32_t(0x4D53544FU), 1, []() {
+            id(turbo_restore).execute();
+          });
+        }
+      }
+    }
+    id(nulite_write_and_readback).execute(0, x ? 1 : 0);
+    return {};
 - platform: gpio
   id: w_r_1_geo
   name: W-R-1-GEO
@@ -506,7 +534,7 @@ switch:
 
 # Lokalno odstevanje; brez dodatnih branj RS485.
 interval:
-- interval: 5s
+- interval: 1s
   then:
   - if:
       condition:
