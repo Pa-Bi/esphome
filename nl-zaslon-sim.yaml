@@ -59,6 +59,12 @@ logger:
 api:
   id: panel_api
   reboot_timeout: 0s
+switch:
+- platform: template
+  id: lcd_backlight
+  optimistic: true
+  restore_mode: ALWAYS_ON
+  internal: true
 display:
 - platform: sdl
   id: lcd
