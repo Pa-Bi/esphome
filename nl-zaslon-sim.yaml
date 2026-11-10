@@ -157,6 +157,3 @@ time:
 - platform: homeassistant
   id: ha_clock
   timezone: Europe/Ljubljana
-- platform: sntp
-  id: ntp_clock
-  timezone: Europe/Ljubljana
