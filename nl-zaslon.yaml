@@ -283,6 +283,7 @@ interval:
   then:
   - script.execute: refresh_ui
   - script.execute: update_clock
+  - script.execute: update_readable_scroll
   - if:
       condition:
         lambda: !lambda |-
@@ -303,7 +304,6 @@ interval:
 - interval: 100ms
   then:
   - script.execute: manage_screen
-  - script.execute: update_readable_scroll
 font:
 - file: https://raw.githubusercontent.com/Templarian/MaterialDesign-Webfont/v7.4.47/fonts/materialdesignicons-webfont.ttf
   id: mdi_30
