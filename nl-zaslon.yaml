@@ -53,8 +53,6 @@ esphome:
     then:
     - lambda: !lambda |-
         id(last_user_activity) = millis();
-    - script.execute: init_temperature_chart
-    - lvgl.page.show: home_page
     - wait_until:
         condition:
           api.connected:
@@ -289,7 +287,7 @@ interval:
   - if:
       condition:
         lambda: !lambda |-
-          return id(settings_active) && id(screen_mode) == 0 && !id(panel_touch_down) && millis() - id(last_user_activity) >= ${home_after_ms}UL && !(id(save_busy) || id(turbo_busy) || id(parameter_busy));
+          return id(screen_mode) == 0 && !id(panel_touch_down) && millis() - id(last_user_activity) >= ${home_after_ms}UL && !(id(save_busy) || id(turbo_busy) || id(parameter_busy));
       then:
       - if:
           condition:
