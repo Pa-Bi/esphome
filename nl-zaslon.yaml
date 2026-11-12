@@ -53,6 +53,8 @@ esphome:
     then:
     - lambda: !lambda |-
         id(last_user_activity) = millis();
+    - script.execute: init_temperature_chart
+    - lvgl.page.show: home_page
     - wait_until:
         condition:
           api.connected:
