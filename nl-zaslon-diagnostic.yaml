@@ -278,8 +278,8 @@ sensor:
   internal: true
 text_sensor: !include nl-zaslon/text_sensors.yaml
 globals: !include nl-zaslon/globals.yaml
-script: !include nl-zaslon/scripts.yaml
-lvgl: !include nl-zaslon/lvgl.yaml
+script: !include nl-zaslon-diagnostic/scripts.yaml
+lvgl: !include nl-zaslon-diagnostic/lvgl.yaml
 interval:
 - interval: 1s
   then:
