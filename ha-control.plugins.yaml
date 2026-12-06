@@ -1,11 +1,5 @@
 # Written by Tessera. Change plugins and icons in Tessera, not here.
 packages:
-  plugin_thermo_dial:
-    url: https://github.com/alexcoscia/tessera-thermo-dial
-    ref: 4ade665a3bd0c9fcdc0fe6c0242168ed021b7785  # thermo_dial 0.4.0
-    refresh: never
-    files:
-      - path: plugin.yaml
   plugin_energy_flow:
     url: https://github.com/hflocki/tessera-energy
     ref: 59bac88437b4ad6cb8098ec48252f3e70270497a  # energy_flow 2.5.1
@@ -18,13 +12,19 @@ packages:
     refresh: never
     files:
       - path: plugin.yaml
-external_components:
-  - source:
-      type: git
-      url: https://github.com/alexcoscia/tessera-thermo-dial
-      ref: 4ade665a3bd0c9fcdc0fe6c0242168ed021b7785
-      path: components
+  plugin_thermo_dial:
+    url: https://github.com/alexcoscia/tessera-thermo-dial
+    ref: 4ade665a3bd0c9fcdc0fe6c0242168ed021b7785  # thermo_dial 0.4.0
     refresh: never
+    files:
+      - path: plugin.yaml
+  plugin_code_lock:
+    url: https://github.com/mifricke/tessera-keypad
+    ref: 6aab25fcffe60aedd96528ce6c3b5c682c54a87d  # code_lock 0.6.0
+    refresh: never
+    files:
+      - path: plugin.yaml
+external_components:
   - source:
       type: git
       url: https://github.com/hflocki/tessera-energy
@@ -35,5 +35,17 @@ external_components:
       type: git
       url: https://github.com/coolatos/tessera-plugin-ora
       ref: 22a6831b40cf0ffd4e40d0a1ba36f5fb02654dd7
+      path: components
+    refresh: never
+  - source:
+      type: git
+      url: https://github.com/alexcoscia/tessera-thermo-dial
+      ref: 4ade665a3bd0c9fcdc0fe6c0242168ed021b7785
+      path: components
+    refresh: never
+  - source:
+      type: git
+      url: https://github.com/mifricke/tessera-keypad
+      ref: 6aab25fcffe60aedd96528ce6c3b5c682c54a87d
       path: components
     refresh: never
