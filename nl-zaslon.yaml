@@ -18,6 +18,8 @@ substitutions:
   error_entity: sensor.nlw_n_nap_opis
   error_code_entity: sensor.nlw_n_nap_st
   error_active_entity: binary_sensor.nlw_n_nap_aktivna
+  alarm_master_entity: alarm_control_panel.master
+  alarm_downstairs_entity: alarm_control_panel.spodaj
   geo_flow_switch_entity: binary_sensor.nlw_n_di_fs_zun
   ac_flow_switch_entity: binary_sensor.nlw_n_di_fs_not
   compressor_frequency_entity: sensor.nlw_n_f_komp_dej
