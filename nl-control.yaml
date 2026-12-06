@@ -22,15 +22,15 @@ packages:
 
 api:
   encryption:
-    key: "1+XdNwACO7YK0MJewijIfXlPuETpiDG/JLXeCy8WPw4="
+    key: "ztO/XXgYRcPr6sB4MqZWnb5X2gW+v2U7noPXRBDoZjo="
 ota:
   - platform: esphome
-    password: "_5mOALGR1TomI3GZnsc2JWHhLf0cZIFM"
+    password: "JVbmrXH2pVg20R4r9_u1aFBwerVwS6wC"
 wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
   power_save_mode: none
   ap:
     ssid: "Tessera NL control"
-    password: "JNNur5N5rSgEZd_H"
+    password: "Wund9wiv6-Xza40n"
 captive_portal:
