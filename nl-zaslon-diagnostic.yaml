@@ -45,8 +45,8 @@ substitutions:
   max_temperature_entity: number.nlw_w_turbo_ct
   max_duration_entity: number.nlw_w_turbo_cas
 esphome:
-  name: nl-zaslon
-  friendly_name: NL Zaslon
+  name: nl-zaslon-diagnostic
+  friendly_name: NL Zaslon diagnostic
   min_version: 2026.10.0
   build_flags:
   - -DLV_USE_CHART=1
