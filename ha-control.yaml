@@ -19,6 +19,7 @@ packages:
     files: [packages/waveshare43.yaml]
     refresh: 0s
   local_overrides: !include ha-control.local.yaml
+  tessera_plugins: !include ha-control.plugins.yaml
 
 api:
   encryption:
