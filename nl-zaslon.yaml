@@ -73,7 +73,7 @@ psram:
   ignore_not_found: false
 logger:
   level: DEBUG
-  baud_rate: 115200
+  baud_rate: 0
 api:
   id: panel_api
   reboot_timeout: 0s
