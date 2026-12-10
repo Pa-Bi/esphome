@@ -6,7 +6,7 @@ substitutions:
   LANGUAGE: "en"
   SWIPE_PAGES_DEFAULT: "1"
   CHIP_REVISION: "2"
-  GITHUB_REF: "screens-v0.4.113"
+  GITHUB_REF: "screens-v0.4.116"
 
 esphome:
   name: "ha-control"
@@ -15,7 +15,7 @@ esphome:
 packages:
   display:
     url: https://github.com/MaxGramser/homeassistant_espscreen
-    ref: screens-v0.4.113
+    ref: screens-v0.4.116
     files: [packages/waveshare43.yaml]
     refresh: 0s
   local_overrides: !include ha-control.local.yaml
