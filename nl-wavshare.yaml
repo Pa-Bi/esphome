@@ -2,6 +2,7 @@
 # Max: prisilno odprti DHW/Radi/Konv, po koncu obnova nastavitev in obicajna logika ventilov.
 packages:
   nl_rs485: !include 'nl-waveshare/rs485.yaml'
+  nl_tuf: !include 'nl-waveshare/tuf.yaml'
   nl_turbo: !include 'nl-waveshare/turbo.yaml'
   nl_flow: !include 'nl-waveshare/flow.yaml'
 esphome:
